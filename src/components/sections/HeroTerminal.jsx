@@ -6,7 +6,6 @@ import { CERT_DATA } from "../../data/certificates.js";
 import { EDUCATION } from "../../data/education.js";
 import { EXPERIENCE } from "../../data/experience.js";
 import { NAV_LINKS } from "../../data/nav.js";
-import { CV_URL, CV_FILENAME } from "../../data/cv.js";
 import { tx } from "../../i18n/index.jsx";
 
 const en = (v) => tx(v, "en");
@@ -39,7 +38,7 @@ const COMMANDS = [
 //
 // These run the same runCommand the keyboard does, so there is no second path
 // to keep in step.
-const SUGGESTED = ["about", "projects", "skills", "cv"];
+const SUGGESTED = ["about", "projects", "skills", "contact"];
 
 export function HeroTerminal({ onHireMe, scrollTo }) {
   const total = useMemo(
@@ -96,13 +95,10 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
         return;
       }
       if (word === "cv") {
-        printLines([`downloading ${CV_FILENAME} — 2 pages`]);
-        const a = document.createElement("a");
-        a.href = CV_URL;
-        a.download = CV_FILENAME;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        printLines([
+          "the full CV is sent on request —",
+          "write to monevpeter@gmail.com or use the form below",
+        ]);
         return;
       }
       if (word === "certs") {

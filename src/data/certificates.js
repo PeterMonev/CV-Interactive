@@ -7,6 +7,7 @@
 // and year suffix (e.g. "C# Advanced - September 2025") that the badge art has
 // no room for. C#/.NET track first, then the JavaScript track, newest first.
 export const CERT_DATA = [
+  { name: "Containers and Cloud", url: "https://softuni.bg/certificates/details/268646/34f4a3fd" },
   {
     name: "Software Engineering and DevOps",
     url: "https://softuni.bg/certificates/details/266665/6e758699",

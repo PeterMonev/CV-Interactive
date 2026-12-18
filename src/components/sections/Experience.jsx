@@ -31,7 +31,7 @@ export function Experience() {
           <Timeline3D count={EXPERIENCE.length} />
         </div>
         {EXPERIENCE.map((job, i) => (
-          <Reveal delay={i * 100} key={job.company} className="timeline-item">
+          <Reveal delay={i * 100} key={i} className="timeline-item">
             <div
               className="timeline-card"
               style={{ "--accent": EXP_ACCENTS[i % EXP_ACCENTS.length] }}

@@ -1,13 +1,11 @@
 import { useState, useCallback } from "react";
-import { Mail, Linkedin, Github, MapPin, Music2, FileDown } from "lucide-react";
+import { Mail, Linkedin, Github, MapPin, Music2 } from "lucide-react";
 import { Reveal } from "../ui/Reveal.jsx";
 import { ScrambleHeading } from "../ui/ScrambleHeading.jsx";
 import { Equalizer } from "../ui/Equalizer.jsx";
 import { ContactOrb3D } from "../ui/lazy3d.js";
 import { ContactCopyCard } from "./ContactCopyCard.jsx";
 import { PhoneRevealCard } from "./PhoneRevealCard.jsx";
-import { CV_URL, CV_FILENAME } from "../../data/cv.js";
-import { track, EVENTS } from "../../utils/analytics.js";
 import { ContactForm } from "./ContactForm.jsx";
 import { useLang } from "../../i18n/index.jsx";
 import { useParallax } from "../../hooks/useScrollFx.js";
@@ -78,18 +76,7 @@ export function Contact() {
                 <span className="contact-value">PeterMonev</span>
               </div>
             </a>
-            <a
-              className="contact-card contact-card-cv"
-              href={CV_URL}
-              download={CV_FILENAME}
-              onClick={() => track(EVENTS.CV_DOWNLOAD, { from: "contact" })}
-            >
-              <FileDown size={18} />
-              <div className="contact-body">
-                <span className="contact-label">{t("contact.resume")}</span>
-                <span className="contact-value">{t("contact.resumeValue")}</span>
-              </div>
-            </a>
+
             <div className="contact-card contact-static">
               <MapPin size={18} />
               <div className="contact-body">

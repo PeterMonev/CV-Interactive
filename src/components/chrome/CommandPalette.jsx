@@ -5,7 +5,6 @@ const FOCUSABLE =
 import {
   Search,
   CornerDownLeft,
-  FileDown,
   Mail,
   Github,
   Linkedin,
@@ -17,7 +16,6 @@ import {
 import { NAV_LINKS } from "../../data/nav.js";
 import { PROJECTS } from "../../data/projects.js";
 import { CERT_DATA, CERT_FALLBACK_URL } from "../../data/certificates.js";
-import { CV_URL, CV_FILENAME } from "../../data/cv.js";
 import { track, EVENTS } from "../../utils/analytics.js";
 import { useLang, useTx } from "../../i18n/index.jsx";
 
@@ -72,22 +70,6 @@ export function CommandPalette({ scrollTo }) {
 
   const items = useMemo(() => {
     const list = [];
-    list.push({
-      id: "cv",
-      group: t("palette.groups.actions"),
-      label: t("palette.downloadCv"),
-      hint: t("palette.cvHint"),
-      icon: <FileDown size={15} />,
-      run: () => {
-        track(EVENTS.CV_DOWNLOAD, { from: "command-palette" });
-        const a = document.createElement("a");
-        a.href = CV_URL;
-        a.download = CV_FILENAME;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      },
-    });
     list.push({
       id: "copy-email",
       group: t("palette.groups.actions"),

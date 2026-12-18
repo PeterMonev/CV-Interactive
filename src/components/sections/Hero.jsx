@@ -1,7 +1,5 @@
-import { Github, ArrowUpRight, Download } from "lucide-react";
+import { Github, ArrowUpRight } from "lucide-react";
 import { magneticMove, magneticLeave } from "../../utils/motion.js";
-import { CV_URL, CV_FILENAME, CV_LABEL } from "../../data/cv.js";
-import { track, EVENTS } from "../../utils/analytics.js";
 import { useLang } from "../../i18n/index.jsx";
 import { useParallax } from "../../hooks/useScrollFx.js";
 import { Equalizer } from "../ui/Equalizer.jsx";
@@ -39,16 +37,7 @@ export function Hero({ scrollTo }) {
             >
               {t("hero.cta")} <ArrowUpRight size={16} />
             </button>
-            <a
-              className="btn btn-ghost"
-              href={CV_URL}
-              download={CV_FILENAME}
-              onClick={() => track(EVENTS.CV_DOWNLOAD, { from: "hero" })}
-              onMouseMove={magneticMove}
-              onMouseLeave={magneticLeave}
-            >
-              <Download size={16} /> {t("nav.cv")}
-            </a>
+
             <a
               className="btn btn-ghost"
               href="https://github.com/PeterMonev"

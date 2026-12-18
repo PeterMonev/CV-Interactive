@@ -122,7 +122,7 @@ No UI library, no CSS framework, no state manager.
 
 ```text
 api/            serverless: Turnstile verification
-public/         CV PDF, icons, social image
+public/         icons, social image
 src/
   components/
     chrome/     nav, cursor, command palette, boot screen, footer
