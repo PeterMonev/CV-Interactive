@@ -37,6 +37,19 @@ export function onStageTick(fn) {
 }
 export const stageAlive = () => performance.now() - last < 400;
 
+// How much of the scene has been put together, 0 to 1.
+let ready = 0;
+const waiting = new Set();
+export function setStageReady(k) {
+  ready = Math.max(ready, k);
+  waiting.forEach((fn) => fn(ready));
+}
+export function onStageReady(fn) {
+  waiting.add(fn);
+  fn(ready);
+  return () => waiting.delete(fn);
+}
+
 // What the page may ask of the scene, once there is one.
 let api = null;
 export const setStageApi = (next) => {

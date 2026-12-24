@@ -5,9 +5,10 @@ import { TURNSTILE, isTurnstileConfigured } from "../data/contactForm.js";
 //
 // Three things shape this hook.
 //
-// The script is fetched only when a widget is actually wanted, not on page
-// load: it is third-party JavaScript on a page whose whole point is to paint
-// fast, and nobody who never reaches the contact section should pay for it.
+// The script is fetched only once somebody starts on the form. It takes the
+// measure of the machine it runs on, graphics included, and that holds the
+// whole picture still for up to a second: fine under a cursor that has just
+// landed in a field, a fault under a page that is still being scrolled.
 //
 // The widget is rendered explicitly rather than by letting Turnstile scan the
 // document for .cf-turnstile elements. Automatic scanning runs once at script
@@ -33,6 +34,7 @@ export function useTurnstile(active) {
     let cancelled = false;
     let failTimer = null;
     let answerTimer = null;
+    setState((current) => (current === "idle" ? "loading" : current));
 
     const render = () => {
       if (cancelled || !containerRef.current || widgetIdRef.current !== null) return;
@@ -129,8 +131,9 @@ export function useTurnstile(active) {
     token,
     state,
     reset,
-    // Anything other than a widget still waiting for its answer lets the send
+    // Anything other than a widget still on its way to an answer lets the send
     // through: disabled means no key, failed means the challenge never loaded.
-    blocking: state === "waiting" || state === "expired",
+    blocking: state === "loading" || state === "waiting" || state === "expired",
+    shown: state !== "disabled" && state !== "idle" && state !== "failed",
   };
 }

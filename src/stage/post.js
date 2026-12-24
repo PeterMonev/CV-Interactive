@@ -16,9 +16,9 @@ const VERT = /* glsl */ `
 const DOWN = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tMap;
-  uniform vec2 uTexel;
+  uniform vec2 uTexel, uPart;
   uniform float uFirst;
-  vec3 s(vec2 o) { return min(texture2D(tMap, vUv + o * uTexel).rgb, vec3(64.0)); }
+  vec3 s(vec2 o) { return min(texture2D(tMap, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb, vec3(64.0)); }
   float w(vec3 c) { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
   void main() {
     vec3 a = s(vec2(-2, 2)), b = s(vec2(0, 2)), c = s(vec2(2, 2));
@@ -55,7 +55,7 @@ const UP = /* glsl */ `
 const GRADE = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tScene, tBloom;
-  uniform vec2 uSize;
+  uniform vec2 uSize, uPart;
   uniform float uBloom, uExposure, uTime, uSpeed, uFade, uVignette, uRim;
   uniform vec4 uScrim;      // direction xy, start, end
   uniform float uScrimAmount;
@@ -65,6 +65,7 @@ const GRADE = /* glsl */ `
   uniform vec2 uTrail[14];  // where the pointer has been, newest first
   uniform vec3 uTrailTint;
   uniform float uTrailOn, uTrailPx;
+  uniform vec2 uLeap;       // how closed the light is, which way we are going
 
   // Khronos neutral: leaves everything below three quarters alone, so a brand
   // colour in the scene is the same colour it is in the stylesheet.
@@ -82,6 +83,25 @@ const GRADE = /* glsl */ `
     return mix(c, vec3(np), g);
   }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  // the picture may be smaller than the target it is in
+  vec3 seen(vec2 p) { return texture2D(tScene, min(clamp(p, 0.0, 1.0) * uPart, uPart - 0.5 / uSize)).rgb; }
+
+  // Between two places on the page: light drawn out into threads. It has to be
+  // opaque when it closes, because the scenery is changed behind it.
+  vec3 tunnel(vec2 p) {
+    float r = length(p) + 1e-3, a = atan(p.y, p.x) * 0.15915494;
+    vec3 c = mix(vec3(0.020, 0.012, 0.075), vec3(0.105, 0.020, 0.200), smoothstep(0.05, 0.85, r));
+    for (int i = 0; i < 4; i++) {
+      float n = 64.0 + 58.0 * float(i), g = a * n + float(i) * 0.37 * n;
+      float id = mod(floor(g), n), f = fract(g) - 0.5;
+      float h = hash(vec2(id, float(i) * 9.0 + 1.0)), h2 = hash(vec2(id * 1.7, float(i) * 5.0 + 3.0));
+      float s = fract((0.16 + 0.10 * h2) / r + uTime * uLeap.y * (1.1 + 1.5 * h) + h2 * 9.0);
+      float thread = exp(-f * f * 22.0) * smoothstep(0.0, 0.22, s) * smoothstep(1.0, 0.45, s) * smoothstep(0.30, 0.62, h);
+      vec3 tone = h2 < 0.42 ? vec3(0.05, 0.72, 1.0) : (h2 < 0.80 ? vec3(1.0, 0.10, 0.62) : vec3(0.85, 0.80, 1.0));
+      c += tone * thread * smoothstep(0.02, 0.42, r) * (1.5 - 0.22 * float(i));
+    }
+    return c + vec3(0.62, 0.50, 1.0) * (0.020 / (r * r + 0.020)) * 1.1;
+  }
 
   void main() {
     vec2 at = vUv;
@@ -99,23 +119,20 @@ const GRADE = /* glsl */ `
     vec2 c = at - 0.5;
     float r2 = dot(c, c);
     vec3 col;
-    if (uSpeed > 0.004) {
-      // the frame smears outwards when the ship really moves
+    // The frame smears outwards when the ship really moves. Standing still is
+    // the same sum with nothing in it: two formulas would make every edge near
+    // the corners jump each time the page is touched.
+    float amt = uSpeed * 0.15 * smoothstep(0.02, 0.42, r2);
+    float ca = 0.0050 * r2 + amt * 0.07;
+    if (amt > 0.0002) {
       col = vec3(0.0);
-      float j = hash(gl_FragCoord.xy + uTime) * 0.5;
-      float amt = uSpeed * 0.16 * smoothstep(0.02, 0.42, r2);
-      for (int i = 0; i < 7; i++) {
-        float k = 1.0 - amt * (float(i) + j) / 7.0;
-        col += vec3(
-          texture2D(tScene, 0.5 + c * (k + amt * 0.10)).r,
-          texture2D(tScene, 0.5 + c * k).g,
-          texture2D(tScene, 0.5 + c * (k - amt * 0.10)).b);
+      float j = hash(gl_FragCoord.xy + fract(uTime) * 37.0);
+      for (int i = 0; i < 8; i++) {
+        float k = 1.0 - amt * (float(i) + j) / 8.0;
+        col += vec3(seen(0.5 + c * (k + ca)).r, seen(0.5 + c * k).g, seen(0.5 + c * (k - ca)).b);
       }
-      col /= 7.0;
-    } else {
-      float ca = 0.0016 * r2 * 4.0;
-      col = vec3(texture2D(tScene, at + c * ca).r, texture2D(tScene, at).g, texture2D(tScene, at - c * ca).b);
-    }
+      col /= 8.0;
+    } else col = vec3(seen(at + c * ca).r, seen(at).g, seen(at - c * ca).b);
     // each level was added to the one above it; this is what they add up to
     vec3 glow = texture2D(tBloom, vUv).rgb * GLOW_NORM;
     col = mix(col, glow, uBloom);
@@ -144,6 +161,7 @@ const GRADE = /* glsl */ `
     col *= 1.0 - uScrimAmount * (1.0 - s);
 
     col *= 1.0 - uVignette * smoothstep(0.10, 0.62, r2);
+    if (uLeap.x > 0.0) col = mix(col, tunnel((vUv - 0.5) * asp), smoothstep(0.22, 0.96, uLeap.x));
 
     // The light the pointer drags behind it. It is a torch and not a sticker:
     // most of it is what the gas and the ship send back.
@@ -249,7 +267,9 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
 
   const make = (fragmentShader, uniforms, extra = {}) =>
     new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...extra });
-  const down = make(DOWN, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+  const whole = new THREE.Vector2(1, 1);
+  const part = new THREE.Vector2(1, 1);
+  const down = make(DOWN, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: whole }, uFirst: { value: 0 } });
   const up = make(
     UP,
     { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 1 } },
@@ -259,6 +279,8 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
     tScene: { value: target.texture },
     tBloom: { value: mips[0].texture },
     uSize: { value: new THREE.Vector2(1, 1) },
+    uPart: { value: part },
+    uLeap: { value: new THREE.Vector2(0, 1) },
     uBloom: { value: 0.16 },
     uExposure: { value: 1 },
     uTime: { value: 0 },
@@ -290,6 +312,21 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
     renderer.render(scene, cam);
   };
 
+  // How much of the target the scene is drawn into, along each side. Nothing is
+  // made anew when this changes and nothing is cleared, so it can change in the
+  // middle of anything without a blink.
+  let share = 1;
+  function setShare(k) {
+    share = k;
+    const w = Math.max(2, Math.round(target.width * k));
+    const h = Math.max(2, Math.round(target.height * k));
+    part.set(w / target.width, h / target.height);
+    target.viewport.set(0, 0, w, h);
+    target.scissor.set(0, 0, w, h);
+    target.scissorTest = k < 1;
+    return h;
+  }
+
   function setSize(w, h) {
     target.setSize(w, h);
     if (edges) {
@@ -304,6 +341,7 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
       b = Math.max(2, b >> 1);
       m.setSize(a, b);
     }
+    return setShare(share);
   }
 
   // the programs of every pass, ahead of the first frame that needs them
@@ -311,6 +349,14 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
     const all = new THREE.Group();
     [down, up, grade, smooth].forEach((m) => m && all.add(new THREE.Mesh(tri.geometry, m)));
     return renderer.compileAsync(all, cam);
+  }
+
+  // the scene alone, for when only the driver is looking
+  function expose(world, camera) {
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(world, camera);
+    renderer.setRenderTarget(null);
   }
 
   function render(world, camera) {
@@ -323,6 +369,7 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
       down.uniforms.tMap.value = src.texture;
       down.uniforms.uTexel.value.set(1 / src.width, 1 / src.height);
       down.uniforms.uFirst.value = i === 0 ? 1 : 0;
+      down.uniforms.uPart.value = i === 0 ? part : whole;
       draw(down, m);
       src = m;
     });
@@ -342,7 +389,9 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
     uniforms: u,
     target,
     setSize,
+    setShare,
     build,
+    expose,
     render,
     dispose() {
       target.dispose();

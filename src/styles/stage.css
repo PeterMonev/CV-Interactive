@@ -547,6 +547,47 @@
 .fly-in {
   height: 100%;
 }
+/* on a touch screen: once, on its own time */
+.fly-once {
+  transition:
+    transform 0.85s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.5s ease;
+}
+.fly-far {
+  opacity: 0;
+  transform: perspective(1200px) translate3d(calc(var(--side, 0) * 70px), 70px, -340px) rotateX(-20deg)
+    rotateY(calc(var(--side, 0) * -20deg));
+}
+
+/* A heading being worked out: the guesses are drawn over the words, which stay
+   where they are and keep the lines as long as they will be in the end. */
+.sw {
+  position: relative;
+  display: inline-block;
+}
+.sw[data-live] {
+  color: transparent;
+  text-shadow: none;
+}
+.sw[data-live]::after {
+  content: attr(data-live);
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: pre;
+  color: #fff;
+}
+
+/* On the way to another part of the page there is nothing to read. */
+.zone,
+.footer {
+  transition: opacity 0.5s ease 0.12s;
+}
+.is-away .zone,
+.is-away .footer {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
 .stats > .fly,
 .edu-grid > .fly,
 .skills-grid > .fly,

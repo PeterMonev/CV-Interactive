@@ -53,15 +53,29 @@ export function createRoute(tall) {
   keys.push([cross("education", 0.45), [bx, by, STATION_Z + 16]]);
   keys.push([at("certificates"), [bx, by, RING_START]]);
   keys.push([at("certificates", 1), [bx, by, RING_START - PLATES * PLATE_STEP - 10]]);
+  // Slow while there is something to read, quick between: at one speed all the
+  // way a planet was a thing that went past, not a place.
   for (let k = 0; k < WORLDS; k++) {
     const p = stop(k, WORLDS);
     const [wx, wy] = world(k);
-    keys.push([at("skills", p), [wx, wy, worldStop(k)]]);
-    keys.push([at("skills", p + 0.46 / WORLDS), [wx - (tall ? 6 : 24), wy - (tall ? 16 : 4), worldStop(k) - WORLD_AHEAD - 14]]);
+    const on = (q) => at("skills", p + q / WORLDS);
+    const z = worldStop(k);
+    if (k) keys.push([on(-0.20), [wx, wy, z + 15]]);
+    keys.push([on(0), [wx, wy, z]]);
+    keys.push([on(0.18), [wx - (tall ? 0.6 : 2.5), wy - (tall ? 1.6 : 0.4), z - 13]]);
+    keys.push([on(0.50), [wx - (tall ? 6 : 24), wy - (tall ? 16 : 4), z - WORLD_AHEAD - 14]]);
   }
   keys.push([at("projects"), [fx - 10, fy, -3010]]);
   keys.push([at("projects", 1), [fx, fy + 3, -3130]]);
-  for (let k = 0; k < SCREENS; k++) keys.push([at("hologram", stop(k, SCREENS)), [fx, fy, screenStop(k)]]);
+  // and here slow where the picture is whole, and slow again going through it
+  for (let k = 0; k < SCREENS; k++) {
+    const on = (q) => at("hologram", stop(k, SCREENS) + q / SCREENS);
+    const z = screenStop(k);
+    keys.push([on(-0.22), [fx, fy, z + 12]]);
+    keys.push([on(0), [fx, fy, z]]);
+    keys.push([on(0.14), [fx, fy, z - 3]]);
+    keys.push([on(0.46), [fx, fy, z - 24]]);
+  }
   keys.push([at("contact"), [fx, fy, -3900]]);
   keys.push([at("contact", 1), [fx, fy, -3950]]);
 

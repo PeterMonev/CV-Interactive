@@ -4,7 +4,7 @@ import { CERT_DATA } from "../data/certificates.js";
 import { RADAR_DOMAINS } from "../data/skills.js";
 import { PROJECTS } from "../data/projects.js";
 import { useTx } from "../i18n/index.jsx";
-import { setStageApi, setStageCopy } from "./copy.js";
+import { setStageApi, setStageCopy, setStageReady } from "./copy.js";
 import { giveUp, useStill } from "./mode.js";
 
 // Mounts the world behind the page. Three.js and the models are fetched after
@@ -60,6 +60,7 @@ function Live({ play }) {
         .then(({ createStage }) => {
           if (dead) return;
           api.current = createStage(el, {
+            onProgress: setStageReady,
             onReady: () => {
               if (wants.current && api.current) api.current.start();
             },

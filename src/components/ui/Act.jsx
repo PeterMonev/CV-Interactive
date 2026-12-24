@@ -1,7 +1,8 @@
 import { Children, cloneElement, useCallback, useEffect, useRef, useState } from "react";
 import { HOLD, TRACKS } from "../../stage/tracks.js";
 import { onStageTick, stageAlive } from "../../stage/copy.js";
-import { isStill } from "../../stage/mode.js";
+import { getStageApi } from "../../stage/copy.js";
+import { travel } from "../../utils/glide.js";
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 
@@ -21,14 +22,7 @@ export function useAct(name, stepAt) {
     const el = ref.current;
     if (!el) return undefined;
     const index = TRACKS.indexOf(name);
-    let shown = -1;
-    const put = (p, stage) => {
-      const q = Math.round(clamp(p) * 1000) / 1000;
-      setStep(stepRef.current(q, stage));
-      if (q === shown) return;
-      shown = q;
-      el.style.setProperty("--p", q);
-    };
+    const put = (p, stage) => setStep(stepRef.current(clamp(p), stage));
     let raf = 0;
     const read = () => {
       raf = 0;
@@ -58,12 +52,11 @@ export function useAct(name, stepAt) {
   const go = useCallback((p) => {
     const el = ref.current;
     if (!el) return;
+    const api = getStageApi();
+    if (api) return travel(api.timeline.scrollAt(TRACKS.indexOf(name) + p * HOLD));
     const r = el.getBoundingClientRect();
-    window.scrollTo({
-      top: window.scrollY + r.top + p * Math.max(0, r.height - window.innerHeight),
-      behavior: isStill() ? "auto" : "smooth",
-    });
-  }, []);
+    return travel(window.scrollY + r.top + p * Math.max(0, r.height - window.innerHeight));
+  }, [name]);
 
   return { ref, step, go };
 }

@@ -47,9 +47,10 @@ export function createFlight(stage, props) {
   const { grain, wisps, clock, small } = stage;
   const group = new THREE.Group();
 
+  const seen = { value: 1 };
   const stone = surface(grain, {
     color: 0x6a6286, roughness: 0.82, metalness: 0, wear: 0, grime: 0.8, scale: 0.16, bump: 1.7, env: 0.8,
-    fog: 0.0034, vein: 4.2, veinColor: 0xff2aa8, spin: true, time: clock,
+    fog: 0.0034, vein: 4.2, veinColor: 0xff2aa8, spin: true, time: clock, show: seen,
   });
   const lateral = (p, r) => {
     const a = Math.random() * Math.PI * 2;
@@ -136,24 +137,29 @@ export function createFlight(stage, props) {
     layout(route) {
       gates.forEach((gate, i) => gate.g.position.set(...route.gate(i)));
     },
-    // z: where the camera is, ship: where the ship is
-    update(time, z, shipZ) {
+    // z: where the camera is, ship: where the ship is, k: how much of all this
+    // has come out of the sky
+    update(time, z, shipZ, k) {
       let flash = 0;
+      seen.value = k;
+      props.show("gate", k);
       gates.forEach((gate, i) => {
         const d = z - GATES[i]; // positive while it is still ahead
-        gate.g.visible = d > -40 && d < 420;
+        gate.g.visible = d > -40;
         gate.body.rotation.z = Math.sin(time * 0.06 + i) * 0.05;
         gate.spin.rotation.z = time * (0.22 + 0.03 * i) * (i % 2 ? -1 : 1);
         const u = gate.mat.uniforms;
-        u.uOn.value = ramp(d, 260, 90) * (0.85 + 0.15 * Math.sin(time * 2.1 + i));
+        u.uOn.value = ramp(d, 260, 90) * (0.85 + 0.15 * Math.sin(time * 2.1 + i)) * k;
         const through = GATES[i] - shipZ;
         u.uHit.value = through > 0 ? clamp(through / 26) : 0;
-        const near = 1 - clamp(Math.abs(d + 0.5) / 5);
+        // The light of the ring slides over the edges of the picture. It takes
+        // its time: over in four frames it would only be a blink.
+        const near = ramp(d, 34, 4) * ramp(d, -26, 0);
         if (near > flash) {
           flash = near;
           tint.copy(u.uA.value);
         }
-        gate.plate.material.opacity = ramp(d, 200, 120) * ramp(d, 6, 26);
+        gate.plate.material.opacity = ramp(d, 200, 120) * ramp(d, 6, 26) * k;
       });
       return flash;
     },

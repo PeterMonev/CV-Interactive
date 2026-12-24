@@ -30,9 +30,11 @@ export function ContactForm() {
   const [apiMessage, setApiMessage] = useState("");
   const [botField, setBotField] = useState("");
   const { t } = useLang();
-  // The widget builds itself only once the form is on the page, and never
+  // The widget builds itself only once the form has been touched, and never
   // blocks the send if it failed to load — see the hook for why.
-  const turnstile = useTurnstile(true);
+  const [begun, setBegun] = useState(false);
+  const turnstile = useTurnstile(begun);
+  const begin = () => setBegun(true);
 
   // The orb behind this form watches the same two facts the visitor can see:
   // how far the message has got, and whether it went out. Reported rather than
@@ -141,7 +143,7 @@ export function ContactForm() {
   }
 
   return (
-    <form className="cform" onSubmit={handleSubmit} noValidate>
+    <form className="cform" onSubmit={handleSubmit} onFocus={begin} onPointerDown={begin} noValidate>
       <p className="cform-head">{t("contact.form.head")}</p>
 
       <div className="cform-row">
@@ -191,9 +193,9 @@ export function ContactForm() {
         aria-hidden="true"
       />
 
-      {/* Empty and invisible until the widget renders, so the form does not
-          reserve a gap on a page where the check is switched off. */}
-      <div ref={turnstile.containerRef} className="cform-turnstile" />
+      {/* Makes room for the widget when it is on its way, so the form does not
+          keep a gap on a page where the check is switched off. */}
+      <div ref={turnstile.containerRef} className={`cform-turnstile ${turnstile.shown ? "is-on" : ""}`} />
 
       <div className="cform-actions">
         <button

@@ -1,4 +1,5 @@
 import {
+  memo,
   useState,
   useEffect,
   useLayoutEffect,
@@ -11,6 +12,7 @@ import "./styles/global.css";
 import "./styles/stage.css";
 
 import { prefersReducedMotion } from "./utils/motion.js";
+import { onGlide, travel } from "./utils/glide.js";
 import { NAV_LINKS } from "./data/nav.js";
 
 import { Stage } from "./stage/Stage.jsx";
@@ -41,17 +43,37 @@ export default function App() {
   );
 }
 
+// Everything there is to read. It does not depend on where the reader is, so it
+// is not put together again every time the menu lights up another word.
+const Sections = memo(function Sections({ scrollTo }) {
+  return (
+    <>
+      <Hero scrollTo={scrollTo} />
+      <About />
+      <Experience />
+      <Education />
+      <Certificates />
+      <Skills />
+      <Projects />
+      <Hologram />
+      <Contact />
+      <Footer />
+    </>
+  );
+});
+
 function AppShell() {
   const { t } = useLang();
   const still = useStill();
   const [booted, setBooted] = useState(() => prefersReducedMotion());
+  const [covered, setCovered] = useState(!booted);
   const [active, setActive] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [indicator, setIndicator] = useState({ left: 0, width: 0, opacity: 0 });
 
   const navLinksRef = useRef(null);
   const linkRefs = useRef({});
+  const bar = useRef(null);
 
   useEffect(() => {
     document.body.style.overflow = booted ? "" : "hidden";
@@ -61,15 +83,13 @@ function AppShell() {
   }, [booted]);
 
   useEffect(() => {
-    const onScroll = () => {
+    const draw = (y) => {
       const h = document.documentElement;
-      const scrollTop = h.scrollTop || document.body.scrollTop;
-      const height = (h.scrollHeight || document.body.scrollHeight) - h.clientHeight;
-      setProgress(height > 0 ? (scrollTop / height) * 100 : 0);
+      const most = h.scrollHeight - h.clientHeight;
+      if (bar.current) bar.current.style.transform = `scaleX(${most > 0 ? Math.min(1, y / most).toFixed(4) : 0})`;
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
+    draw(window.scrollY);
+    return onGlide(draw);
   }, []);
 
   useEffect(() => {
@@ -108,8 +128,7 @@ function AppShell() {
   }, [active]);
 
   const scrollTo = useCallback((id) => {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    travel(id);
     setMenuOpen(false);
   }, []);
 
@@ -135,15 +154,11 @@ function AppShell() {
         {t("nav.skip")}
       </a>
 
-      {!booted && <BootLoader onDone={() => setBooted(true)} />}
+      {covered && <BootLoader onOpen={() => setBooted(true)} onGone={() => setCovered(false)} />}
 
       {/* The bar already knows how far down the page you are; naming the section
           lets it also say which one, in the colour that section uses elsewhere. */}
-      <div
-        className="progress-bar"
-        data-section={active}
-        style={{ width: `${progress}%` }}
-      />
+      <div ref={bar} className="progress-bar" data-section={active} />
 
       <Stage play={booted} />
       <CursorSpotlight />
@@ -162,16 +177,7 @@ function AppShell() {
         setMenuOpen={setMenuOpen}
       />
 
-      <Hero scrollTo={scrollTo} />
-      <About />
-      <Experience />
-      <Education />
-      <Certificates />
-      <Skills />
-      <Projects />
-      <Hologram />
-      <Contact />
-      <Footer />
+      <Sections scrollTo={scrollTo} />
       <Analytics />
     </div>
   );

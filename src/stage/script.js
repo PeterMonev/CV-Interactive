@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { track, colorTrack, ramp, gate, clamp, lerp } from "./timeline.js";
-import { TRACKS, at, cross, stop, createRoute, WORLDS, SCREENS, HOLE_Z, GATE_AT, STATION_Z } from "./route.js";
-import { haze } from "./surfaces.js";
+import { TRACKS, at, cross, stop, createRoute, HOLE_Z, GATE_AT } from "./route.js";
 import { LAYERS, layerWindow } from "./tracks.js";
 import { getAnchor } from "./copy.js";
 import { onContactState } from "../utils/contactSignal.js";
@@ -68,8 +67,8 @@ function shipTrack(tall, aspect) {
       [at("skills", 1), [1, 1.2, -44, 6, 8, -6]],
       [at("projects"), [0, 5.0, -44, 4, 6, 0]],
       [at("projects", 1), [0, 5.0, -44, -4, 6, 0]],
-      [at("hologram", 0.02), [0, 14, -40, 0, 0, 0]],
-      [at("hologram", 0.98), [0, 14, -40, 0, 0, 0]],
+      [at("hologram", 0.02), [0, 28, -40, 0, 0, 0]],
+      [at("hologram", 0.98), [0, 28, -40, 0, 0, 0]],
       [at("contact"), [0, 3.4, -32, 12, 6, -8]],
       [at("contact", 0.05), [0, 3.4, -32, 10, 6, -7]],
       [at("contact", 0.45), [1.0, 18.6, -88, -6, 4, 10]],
@@ -200,7 +199,7 @@ export function createScript(stage) {
   const tmp = new THREE.Vector3();
   let first = true;
   let push = 0;
-  let hyper = 0;
+  let bank = 0;
   let charge = 0;
   let warp = 0;
   let sentAt = -1;
@@ -223,10 +222,12 @@ export function createScript(stage) {
     if (first) prev.copy(dolly.position);
     vel.copy(dolly.position).sub(prev).divideScalar(dt);
     prev.copy(dolly.position);
-    push += (clamp(Math.abs(velocity) * 0.5, 0, 1.2) - push) * Math.min(1, dt * 4);
-    // a click in the navigation crosses half the page in a second: that is not
-    // a flight, that is a jump, and it is shown as one
-    hyper += (ramp(Math.abs(velocity), 3.0, 6.0) - hyper) * Math.min(1, dt * 7);
+    // nothing here may answer the wheel directly: a wheel comes in jerks
+    push += (clamp(Math.abs(velocity) * 0.5, 0, 1) - push) * Math.min(1, dt * 3);
+    bank += (clamp(velocity * 7, -11, 11) - bank) * Math.min(1, dt * 4);
+    // A click in the menu crosses half the page at once. That is not a flight,
+    // it is a jump: the light closes, the place changes, the light opens.
+    const hyper = ramp(stage.leap, 0, 1);
 
     // --- a message on its way ---
     const since = sentAt < 0 ? -1 : time - sentAt;
@@ -234,7 +235,7 @@ export function createScript(stage) {
     charge += (Math.max(contact.charge * 0.8, contact.status === "sending" ? 1 : 0, warp) - charge) * Math.min(1, dt * 2.6);
 
     const lk = look(t);
-    camera.fov = fov(t) * (tall ? 1.12 : 1) + push * 5 + warp * 26 + hyper * 14;
+    camera.fov = fov(t) * (tall ? 1.12 : 1) + push * 2.5 + warp * 26 + hyper * 30;
     camera.position.set(p.sx * 0.35, -p.sy * 0.22 + Math.sin(time * 0.31) * 0.05, 0);
     const shake = warp * 0.006;
     camera.rotation.set(
@@ -259,7 +260,7 @@ export function createScript(stage) {
     }
 
     // --- places ---
-    const showWorld = t < at("about", 0.95);
+    const showWorld = t < at("layers", 0.05);
     stage.world.group.visible = showWorld;
     if (showWorld) {
       stage.world.group.rotation.y = time * 0.0016;
@@ -275,12 +276,15 @@ export function createScript(stage) {
       const weave = gate(t, at("certificates"), at("certificates", 0.08), at("certificates", 0.92), at("certificates", 1));
       const wx = Math.sin(qc * Math.PI * 9) * (tall ? 0.5 : 1.1) * weave;
       const wr = Math.cos(qc * Math.PI * 9) * -13 * weave * clamp(Math.abs(velocity) * 3);
-      const leave = since < 0 ? 0 : clamp((since - 0.9) / 1.5) ** 3;
-      S.root.visible = !(t > at("hologram", 0.02) && t < at("hologram", 0.98)) && (since < 0 || since < 3 || since > 9);
+      // away with the letter, and later back again over the reader's shoulder
+      const leave = since < 0 || since > 6.5 ? 0 : clamp((since - 0.9) / 1.5) ** 3;
+      const back = since > 6.5 ? 1 - ramp(since, 6.5, 9.6) : 0;
+      if (since > 9.6) sentAt = -1;
+      S.root.visible = !(t > at("hologram", 0.02) && t < at("hologram", 0.98)) && !(since >= 3 && since <= 6.5);
       S.root.position.set(
-        s[0] + p.sx * 0.12 + ease * 5.5 + wx,
-        s[1] + Math.sin(time * 0.62) * 0.09 - ease * 1.6,
-        s[2] - ease * 20 - leave * 340
+        s[0] + p.sx * 0.12 + ease * 5.5 + wx + back * 6,
+        s[1] + Math.sin(time * 0.62) * 0.09 - ease * 1.6 + back * 4,
+        s[2] - ease * 20 - leave * 340 + back * (12 - s[2])
       );
       if (leave > 0) {
         S.root.position.x = lerp(S.root.position.x, stage.holeAt ? stage.holeAt.x * 0.9 : 0, leave);
@@ -289,7 +293,7 @@ export function createScript(stage) {
       e.set(
         (s[4] + Math.sin(time * 0.47) * 0.9 - p.sy * 3.2) * DEG,
         (s[3] + p.sx * 5 + ease * 40) * DEG,
-        (s[5] + Math.sin(time * 0.38) * 1.3 - p.sx * 3 + clamp(velocity * 9, -16, 16) + ease * 24 + wr) * DEG
+        (s[5] + Math.sin(time * 0.38) * 1.3 - p.sx * 3 + bank + ease * 24 + wr) * DEG
       );
       S.root.quaternion.setFromEuler(e);
       const k = open(t);
@@ -320,41 +324,45 @@ export function createScript(stage) {
     dolly.updateMatrixWorld();
     camera.updateMatrixWorld();
     camera.getWorldPosition(eye);
-    const jump = hyper < 0.6;
 
+    // Whatever is on its way in is there well before anybody looks for it, and
+    // comes out of the sky; whatever is on its way out goes back into it.
     let flash = 0;
     if (stage.flight) {
-      const on = t > at("layers", 0.93) && t < at("education", 0.35) && jump;
+      const k = ramp(t, at("layers", 0.86), at("job0", 0.12));
+      const on = k > 0 && d[2] > -990;
       stage.flight.group.visible = on;
-      if (on) flash = stage.flight.update(time, d[2], d[2] + s[2]);
+      if (on) flash = stage.flight.update(time, d[2], d[2] + s[2], k);
     }
     if (stage.station) {
-      const on = t > at("job2", 0.55) && t < at("certificates", 0.12) && jump;
+      const k = ramp(t, at("job1", 0.9), at("job2", 0.75));
+      const on = k > 0 && t < at("certificates", 0.12);
       stage.station.visible = on;
       if (on) {
         stage.station.rotation.z = time * 0.035;
-        stage.tunnelGlow = 1 - clamp(Math.abs(d[2] - STATION_Z) / 16);
-      } else stage.tunnelGlow = 0;
+        stage.props.show("station", k);
+      }
     }
     if (stage.orbit) {
-      const on = t > at("education", 0.98) && t < at("skills", 0.06) && jump;
+      const k = ramp(t, at("education", 0.35), at("education", 1)) * (1 - ramp(t, at("certificates", 0.97), at("skills", 0.02)));
+      const on = k > 0;
       stage.orbit.group.visible = on;
-      stage.cert = on ? stage.orbit.update(time, dt, sun, camera, stage.hover) : -1;
+      stage.cert = on ? stage.orbit.update(time, dt, sun, camera, stage.hover, k) : -1;
     }
     if (stage.worlds) {
-      const on = t > at("certificates", 0.94) && t < at("projects", 0.12) && jump;
+      const on = t > at("certificates", 0.1) && t < at("projects", 0.12);
       stage.worlds.group.visible = on;
       if (on) stage.worlds.update(time, eye, sun, camera);
     }
     if (stage.screens) {
-      const on = t > at("projects", 0.80) && t < at("contact", 0.1) && jump;
+      const on = t > at("projects", 0.80) && t < at("contact", 0.1);
       stage.screens.group.visible = on;
       if (on) stage.screens.update(time, dt, d[2]);
     }
     const hole = stage.hole;
     if (hole) {
       const k = ramp(t, at("hologram", 0.93), at("contact", 0.04));
-      hole.mesh.visible = k > 0.002 && jump;
+      hole.mesh.visible = k > 0.002;
       if (hole.mesh.visible) {
         const scale = tall ? 6.2 : 7.4;
         const at3 = (stage.holeAt = stage.holeAt || new THREE.Vector3());
@@ -374,7 +382,7 @@ export function createScript(stage) {
     // --- sky ---
     const a = accent(t);
     trail.copy(vel).multiplyScalar(0.020 * (1 + push * 1.6));
-    trail.z -= warp * 60 + hyper * 52 * Math.sign(velocity || 1);
+    trail.z -= warp * 60 + hyper * 60 * stage.leapWay;
     const len = trail.length();
     const most = 24 + warp * 60 + hyper * 44;
     if (len > most) trail.multiplyScalar(most / len);
@@ -387,14 +395,12 @@ export function createScript(stage) {
       dustGain: (0.55 + push * 1.4 + warp * 4 + hyper * 3.6) * (1 - ramp(t, at("projects"), at("projects", 0.1)) * (1 - ramp(t, at("projects", 0.9), at("projects", 1))) * 0.5),
       starGain: lerp(0.4, 1, wake) * (1 - warp * 0.6), tintAmount: 0.10,
     });
-    haze.uTurn.value.copy(sky.turn);
-    haze.tGas.value = sky.dome.material.uniforms.tGas.value;
-    haze.uGas.value = sky.dome.material.uniforms.uGas.value * sky.dome.material.uniforms.uReady.value;
 
     // --- grade ---
     const u = post.uniforms;
     const rush = clamp(vel.length() / 620 - 0.12);
-    u.uSpeed.value = clamp(Math.max(push * 0.6 - 0.14, rush * 0.9, warp, hyper));
+    u.uSpeed.value = clamp(Math.max(push * 0.45, rush * 0.8, warp, hyper));
+    u.uLeap.value.set(hyper, stage.leapWay);
     u.uBloom.value = 0.20 + warp * 0.12;
     u.uExposure.value = 1.12;
     u.uFade.value = ramp(intro, 0, 0.12);
@@ -405,7 +411,7 @@ export function createScript(stage) {
       tmp.copy(stage.holeAt).applyMatrix4(dolly.matrixWorld).project(camera);
       u.uBurst.value.set(tmp.x * 0.5 + 0.5, tmp.y * 0.5 + 0.5, burst);
     } else u.uBurst.value.z = 0;
-    u.uRim.value = flash * (tall ? 0.5 : 1);
+    u.uRim.value = flash * (tall ? 0.26 : 0.42);
     if (burst > 0 && burst < 1) u.uFlashTint.value.setRGB(1.0, 0.22, 0.78);
     else if (flash > 0) u.uFlashTint.value.copy(stage.flight.tint);
     const sc = (tall ? scrimTall : scrimWide)(t);
@@ -452,6 +458,11 @@ export function createScript(stage) {
   run.route = () => route;
   run.relayout = () => {
     shape = "";
+  };
+  // somewhere else on the trip, without having flown there
+  run.reset = () => {
+    first = true;
+    push = bank = 0;
   };
   return run;
 }

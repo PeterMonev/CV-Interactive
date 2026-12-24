@@ -4,9 +4,12 @@ import { tuneRenderer, guardContext, createRenderer, retryScene } from "../../ut
 import { useSceneGeneration } from "../../hooks/useSceneGeneration.js";
 import { ArrowUp } from "lucide-react";
 import { prefersReducedMotion, magneticMove, magneticLeave } from "../../utils/motion.js";
+import { travel } from "../../utils/glide.js";
 
-function ScrollTop3D({ onFail }) {
+function ScrollTop3D({ onFail, visible }) {
   const mountRef = useRef(null);
+  const shown = useRef(visible);
+  shown.current = visible;
 
   const [generation, rebuildScene] = useSceneGeneration();
 
@@ -59,12 +62,14 @@ function ScrollTop3D({ onFail }) {
 
     let raf = null;
     function animate() {
+      raf = requestAnimationFrame(animate);
+      // nobody can see it, so nobody pays for it
+      if (!shown.current) return;
       if (!reduced) {
         shape.rotation.y += 0.006;
         shape.rotation.x = Math.sin(performance.now() * 0.0004) * 0.1;
       }
       renderer.render(scene, camera);
-      raf = requestAnimationFrame(animate);
     }
     animate();
 
@@ -113,12 +118,7 @@ export function ScrollToTopButton() {
   const handleFail = useCallback(() => setWebglFailed(true), []);
 
   function handleClick() {
-    const hero = document.getElementById("home");
-    if (hero) {
-      hero.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    travel(0);
   }
 
   return (
@@ -131,7 +131,7 @@ export function ScrollToTopButton() {
       onMouseMove={magneticMove}
       onMouseLeave={magneticLeave}
     >
-      {webglFailed ? <ArrowUp size={20} /> : <ScrollTop3D onFail={handleFail} />}
+      {webglFailed ? <ArrowUp size={20} /> : <ScrollTop3D onFail={handleFail} visible={visible} />}
     </button>
   );
 }

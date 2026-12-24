@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { bake } from "../bake.js";
+import { heaven, HEAVEN } from "../sky.js";
 import { NOISE3, atmosphere } from "../planet.js";
 import { sign, MONO } from "../props.js";
 import { WORLD_AHEAD, worldStop } from "../route.js";
@@ -26,8 +27,9 @@ const VERT = /* glsl */ `
 const HEAD = /* glsl */ `
   varying vec2 vUv; varying vec3 vW; varying vec3 vN; varying vec3 vBall;
   uniform sampler2D tMap, tWisps, tGrain, tCode;
-  uniform vec3 uSun, uTone, uTone2; uniform float uTime, uWake;
+  uniform vec3 uSun, uTone, uTone2; uniform float uTime, uWake, uShow;
   uniform mat3 uSpin;
+  ${HEAVEN}
   float h1(float p) { return fract(sin(p * 91.345) * 47453.5453); }
   float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 `;
@@ -188,7 +190,7 @@ const FOOT = (i) => /* glsl */ `
     ${BODY[i]}
     float fr = pow(1.0 - max(dot(n, v), 0.0), 3.2);
     col += mix(uTone, uTone2, smoothstep(0.3, -0.5, nl)) * fr * (0.35 + 1.1 * smoothstep(-0.5, 0.6, nl));
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(arrive(col, vW - cameraPosition, uShow), 1.0);
   }
 `;
 
@@ -277,14 +279,16 @@ export function createWorlds(stage) {
 
   const planets = TONES.map(([a, b, tag], i) => {
     const g = new THREE.Group();
+    const seen = { value: 1 };
     const uniforms = {
       tMap: { value: i === 2 ? crust.texture : water.texture }, tWisps: { value: wisps }, tGrain: { value: grain }, tCode: { value: codeSign.texture },
-      uSun: sun, uTime: clock, uWake: { value: 1 }, uTone: { value: new THREE.Color(a) }, uTone2: { value: new THREE.Color(b) }, uSpin: { value: new THREE.Matrix3() },
+      uSun: sun, uTime: clock, uWake: { value: 1 }, uTone: { value: new THREE.Color(a) }, uTone2: { value: new THREE.Color(b) }, uSpin: { value: new THREE.Matrix3() }, uShow: seen, ...heaven,
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: HEAD + FOOT(i), uniforms });
     const mesh = new THREE.Mesh(sphere, mat);
     mesh.rotation.z = [0.24, -0.34, 0.16, -0.30, 0.20][i];
-    const air = atmosphere(R, i === 1 ? 1.7 : 1.15, a, b, [0.62, 1.15, 0.72, 0.62, 0.42][i], small ? 64 : 96);
+    const airGain = [0.62, 1.15, 0.72, 0.62, 0.42][i];
+    const air = atmosphere(R, i === 1 ? 1.7 : 1.15, a, b, airGain, small ? 64 : 96);
     g.add(mesh, air);
 
     if (i === 3) {
@@ -292,10 +296,10 @@ export function createWorlds(stage) {
       const ringGeo = new THREE.RingGeometry(R * 1.28, R * 2.05, 200, 1);
       const ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
         side: THREE.DoubleSide, transparent: true, depthWrite: false,
-        uniforms: { uTime: clock, uSun: sun, uCentre: air.material.uniforms.uCentre },
+        uniforms: { uTime: clock, uSun: sun, uCentre: air.material.uniforms.uCentre, uShow: seen },
         vertexShader: "varying vec2 vQ; varying vec3 vW; void main() { vQ = position.xy; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
         fragmentShader: /* glsl */ `
-          varying vec2 vQ; varying vec3 vW; uniform float uTime; uniform vec3 uSun, uCentre;
+          varying vec2 vQ; varying vec3 vW; uniform float uTime, uShow; uniform vec3 uSun, uCentre;
           float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
           void main() {
             float r = length(vQ), k = (r - ${(R * 1.28).toFixed(2)}) / ${(R * 0.77).toFixed(2)};
@@ -314,7 +318,7 @@ export function createWorlds(stage) {
             vec3 c = mix(vec3(0.10, 0.52, 0.55), vec3(0.62, 0.95, 0.92), h2(vec2(id, 1.0)));
             c = mix(c, vec3(0.70, 0.28, 0.92), step(0.78, h2(vec2(id, 5.0))));
             vec3 e = c * (0.10 + 0.95 * lit) * band + vec3(0.15, 1.0, 0.78) * bit * (0.20 + read * 7.0) * band;
-            gl_FragColor = vec4(e, dens * band * smoothstep(0.0, 0.03, k) * smoothstep(1.0, 0.96, k));
+            gl_FragColor = vec4(e, dens * band * smoothstep(0.0, 0.03, k) * smoothstep(1.0, 0.96, k) * uShow);
           }`,
       }));
       ring.rotation.set(-1.32, 0.16, 0);
@@ -333,7 +337,7 @@ export function createWorlds(stage) {
     g.add(orbit);
     bins.push(mat, air.geometry, air.material, line.material);
     group.add(g);
-    return { g, mesh, air, orbit, line, uniforms, moons: [], tag, radius: 1 };
+    return { g, mesh, air, airGain, orbit, line, uniforms, seen, moons: [], tag, radius: 1 };
   });
 
   const offCopy = onStageCopy((copy) => {
@@ -398,8 +402,13 @@ export function createWorlds(stage) {
       sun.value.copy(sunDir);
       planets.forEach((p, k) => {
         const d = z - (worldStop(k) - WORLD_AHEAD);
-        p.g.visible = d > -60 && d < 480;
+        // First a star, then a disc, then a place: the next one is already in the
+        // sky while this one is being read about.
+        const k3 = ramp(d, 560, 430);
+        p.g.visible = d > -60 && k3 > 0.001;
         if (!p.g.visible) return;
+        p.seen.value = k3;
+        p.air.material.uniforms.uGain.value = p.airGain * k3;
         p.mesh.rotation.y = time * [0.020, 0.030, 0.022, 0.026, 0.024][k] + k;
         p.uniforms.uWake.value = ramp(d, 330, 120);
         m4.makeRotationFromEuler(p.mesh.rotation);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { heaven } from "../sky.js";
 
 // Contact: a black hole, because it is the one place in the sky everything
 // ends up at.
@@ -18,24 +19,24 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   varying vec3 vRay;
-  uniform sampler2D tGas, tWisps;
-  uniform mat3 uTurn;
-  uniform vec3 uDeep, uEye, uAxis, uHot, uCool;
-  uniform float uGas, uTime, uOn, uCharge, uShow;
+  uniform sampler2D hGas, tWisps;
+  uniform mat3 hTurn;
+  uniform vec3 hDeep, uEye, uAxis, uHot, uCool;
+  uniform float hGain, uTime, uOn, uCharge, uShow;
   vec2 pano(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 sky(vec3 dir) {
-    vec3 d = uTurn * dir;
+    vec3 d = hTurn * dir;
     vec2 uv = pano(d);
     vec4 w1 = textureLod(tWisps, uv * vec2(6.0, 3.0), 1.0);
-    vec3 g = textureLod(tGas, uv + (w1.rg - 0.5) * vec2(0.030, 0.060), 0.0).rgb;
+    vec3 g = textureLod(hGas, uv + (w1.rg - 0.5) * vec2(0.030, 0.060), 0.0).rgb;
     g = g * g * g * mix(0.42, 1.75, smoothstep(0.18, 0.80, w1.b));
     // stars have to be bent as well, so they are worked out here
     vec3 c = floor(d * 90.0);
     float s = hash(c.xy + c.z * 17.0);
     vec3 f = fract(d * 90.0) - 0.5;
     float star = step(0.985, s) * exp(-dot(f, f) * 38.0) * (0.6 + 6.0 * pow(fract(s * 913.0), 6.0));
-    return uDeep * 0.8 + g * uGas + star * vec3(0.8, 0.9, 1.0);
+    return hDeep * 0.8 + g * hGain + star * vec3(0.8, 0.9, 1.0);
   }
   vec4 disc(vec3 p, float r, vec3 dir) {
     float k = (r - 2.7) / (11.5 - 2.7);
@@ -121,10 +122,9 @@ const FRAG = /* glsl */ `
 `;
 
 export function createHole(stage) {
-  const { sky, wisps, clock, small } = stage;
-  const src = sky.dome.material.uniforms;
+  const { wisps, clock, small } = stage;
   const uniforms = {
-    tGas: src.tGas, tWisps: { value: wisps }, uTurn: src.uTurn, uDeep: src.uDeep, uGas: src.uGas, uTime: clock,
+    hGas: heaven.hGas, hTurn: heaven.hTurn, hDeep: heaven.hDeep, hGain: heaven.hGain, tWisps: { value: wisps }, uTime: clock,
     uEye: { value: new THREE.Vector3(0, 0, 30) }, uAxis: { value: new THREE.Vector3(0.2, 0.97, 0.1).normalize() },
     uHot: { value: new THREE.Color(0xff3aa6) }, uCool: { value: new THREE.Color(0x4a1bff) },
     uOn: { value: 1 }, uCharge: { value: 0 }, uShow: { value: 1 },

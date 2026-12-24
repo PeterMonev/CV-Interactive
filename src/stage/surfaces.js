@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { heaven, HEAVEN } from "./sky.js";
 
 // The paint shop. Models arrive from Blender with named slots and no textures;
 // every slot is swapped for one of these. The vertex colour is not a colour:
@@ -6,13 +7,14 @@ import * as THREE from "three";
 // edge the vertex sits, which is where paint wears off first.
 
 // Distance does not fade things to black here, it fades them into the piece of
-// sky behind them. The stage points these at the live values.
-export const haze = {
-  tGas: { value: null },
-  uTurn: { value: new THREE.Matrix3() },
-  uGas: { value: 0 },
-  uDeep: { value: new THREE.Color(0x060914) },
-};
+// sky behind them. There is a lot of distance, so it settles for a rough one.
+const HAZE = /* glsl */ `
+  ${HEAVEN}
+  vec3 hazeAt(vec3 seen) {
+    vec3 g = texture2D(hGas, hPano(hTurn * normalize(seen))).rgb;
+    return hDeep * 0.8 + g * g * g * hGain;
+  }
+`;
 
 export function surface(grain, options = {}) {
   const {
@@ -36,6 +38,8 @@ export function surface(grain, options = {}) {
     veinColor = 0xff2fb4,
     spin = false,
     time = { value: 0 },
+    // for what is not always there: 0 to 1, and it comes out of the sky
+    show = null,
   } = options;
   const Kind = clearcoat || iridescence ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const m = new Kind({ color, roughness, metalness, envMapIntensity: env, emissive, side });
@@ -61,7 +65,8 @@ export function surface(grain, options = {}) {
     uVein: { value: vein },
     uVeinColor: { value: new THREE.Color(veinColor) },
     uClock: time,
-    hGas: haze.tGas, hTurn: haze.uTurn, hGain: haze.uGas, hDeep: haze.uDeep,
+    ...(show ? { uShow: show } : {}),
+    ...heaven,
   };
   m.userData.u = u;
   m.onBeforeCompile = (s) => {
@@ -98,8 +103,10 @@ export function surface(grain, options = {}) {
         "#include <common>",
         `#include <common>
         varying vec3 vMask; varying vec3 vLocal; varying vec3 vLocalN; varying vec3 vSeen;
-        uniform sampler2D tGrain, hGas; uniform float uWear, uGrime, uScale, uBump, uLift, uOcc, uDetail, uFog, uVein, hGain, uClock;
-        uniform mat3 hTurn; uniform vec3 hDeep, uVeinColor;
+        uniform sampler2D tGrain; uniform float uWear, uGrime, uScale, uBump, uLift, uOcc, uDetail, uFog, uVein, uClock;
+        uniform vec3 uVeinColor;
+        ${show ? "uniform float uShow;" : ""}
+        ${HAZE}
         vec4 gNoise;
         // Sub-panels: a random subdivision of the plane, returned as a shade for
         // each piece and a hairline between them. Fades out before it can alias.
@@ -188,21 +195,17 @@ export function surface(grain, options = {}) {
       .replace(
         "#include <opaque_fragment>",
         `#include <opaque_fragment>
-        if (uFog > 0.0) {
-          float hd = length(vSeen);
-          vec3 hv = hTurn * (vSeen / hd);
-          vec3 hg = texture2D(hGas, vec2(atan(hv.z, hv.x) * 0.15915494 + 0.5, asin(clamp(hv.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb;
-          gl_FragColor.rgb = mix(hDeep * 0.8 + hg * hg * hg * hGain, gl_FragColor.rgb, exp(-hd * hd * uFog * uFog));
-        }`
+        if (uFog > 0.0) gl_FragColor.rgb = mix(hazeAt(vSeen), gl_FragColor.rgb, exp(-dot(vSeen, vSeen) * uFog * uFog));
+        ${show ? "gl_FragColor.rgb = arrive(gl_FragColor.rgb, vSeen, uShow);" : ""}`
       );
   };
-  m.customProgramCacheKey = () => `surface-${Kind.name}-${spin}`;
+  m.customProgramCacheKey = () => `surface-${Kind.name}-${spin}-${!!show}`;
   return m;
 }
 
 // Lit strips. The pulse runs along the hull from the cockpit to the engines,
 // the way a request would.
-export function glow(hex, gain, { pulse = 0, time }) {
+export function glow(hex, gain, { pulse = 0, time, show = { value: 1 } }) {
   const m = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(hex) },
@@ -210,20 +213,24 @@ export function glow(hex, gain, { pulse = 0, time }) {
       uTime: time,
       uPulse: { value: pulse },
       uPhase: { value: 0 },
+      uShow: show,
+      ...heaven,
     },
     vertexShader: /* glsl */ `
-      varying float vS;
+      varying float vS; varying vec3 vSeen;
       uniform float uPhase;
-      void main() { vS = position.z + uPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      void main() { vS = position.z + uPhase; vec4 mv = modelViewMatrix * vec4(position, 1.0); vSeen = transpose(mat3(viewMatrix)) * mv.xyz; gl_Position = projectionMatrix * mv; }
     `,
     fragmentShader: /* glsl */ `
-      varying float vS;
+      varying float vS; varying vec3 vSeen;
       uniform vec3 uColor;
-      uniform float uGain, uTime, uPulse;
+      uniform float uGain, uTime, uPulse, uShow;
+      ${HEAVEN}
       void main() {
         float w = fract(vS * 0.16 - uTime * 0.42);
         float p = pow(w, 14.0) * 5.0 + pow(w, 60.0) * 9.0;
         gl_FragColor = vec4(uColor * uGain * (1.0 + p * uPulse), 1.0);
+        gl_FragColor.rgb = arrive(gl_FragColor.rgb, vSeen, uShow);
       }
     `,
   });

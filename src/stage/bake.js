@@ -26,6 +26,10 @@ export function baked() {
   return all;
 }
 
+// Set by the stage once somebody is watching: resolves when a large drawing
+// will not be noticed. Before that there is nobody to notice.
+export const quiet = { wait: null };
+
 // always 1, and only we know it
 export const ONE = { value: 1 };
 
@@ -52,8 +56,15 @@ export function bake(renderer, fragment, width, height, { uniforms = {}, wrapS, 
   let gone = false;
   target.addEventListener("dispose", () => (gone = true));
   waiting.push(
-    renderer.compileAsync(quad, cam).then(() => {
-      if (!gone) {
+    renderer.compileAsync(quad, cam).then(async () => {
+      const parts = quiet.wait && width > 1000 ? 16 : 1;
+      target.scissorTest = parts > 1;
+      for (let i = 0; i < parts; i++) {
+        if (quiet.wait) await quiet.wait();
+        if (gone) break;
+        const y = Math.round((height * i) / parts);
+        target.scissor.set(0, y, width, Math.round((height * (i + 1)) / parts) - y);
+        target.texture.generateMipmaps = i === parts - 1;
         const previous = renderer.getRenderTarget();
         renderer.setRenderTarget(target);
         renderer.render(quad, cam);

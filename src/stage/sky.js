@@ -4,41 +4,67 @@ import * as THREE from "three";
 // nebula.py); the stars and the dust in front of it are drawn live, because a
 // star baked into a texture is a smudge.
 
-const SKY_VERT = /* glsl */ `
-  varying vec3 vDir;
-  varying vec3 vWorld;
-  uniform mat3 uTurn;
-  void main() {
-    vec4 v = inverse(projectionMatrix) * vec4(position.xy, 1.0, 1.0);
-    vWorld = transpose(mat3(viewMatrix)) * v.xyz;
-    vDir = uTurn * vWorld;
-    gl_Position = vec4(position.xy, 1.0, 1.0);
-  }
-`;
+const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+black.needsUpdate = true;
 
-const SKY_FRAG = /* glsl */ `
-  varying vec3 vDir;
-  uniform sampler2D tGas, tWisps;
-  uniform vec3 uTint, uDeep, uSunDir, uSunTint;
-  uniform float uGas, uTintAmount, uReady, uSunGain;
-  varying vec3 vWorld;
-  vec2 pano(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
-  void main() {
-    vec3 d = normalize(vDir);
-    vec2 uv = pano(d);
+// The sky is asked for in more places than the sky: distance fades things into
+// it, and what is about to appear comes out of it. They all read these.
+export const heaven = {
+  hGas: { value: black },
+  hWisps: { value: null },
+  hTurn: { value: new THREE.Matrix3() },
+  hTint: { value: new THREE.Color(0x00e5ff) },
+  hDeep: { value: new THREE.Color(0x060914) },
+  hGain: { value: 0 },
+  hLean: { value: 0.1 },
+};
+
+export const HEAVEN = /* glsl */ `
+  uniform sampler2D hGas, hWisps; uniform mat3 hTurn; uniform vec3 hTint, hDeep; uniform float hGain, hLean;
+  vec2 hPano(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
+  // everything in a direction but the stars; seen is measured from the eye
+  vec3 heaven(vec3 seen) {
+    vec3 d = hTurn * normalize(seen);
+    vec2 uv = hPano(d);
     // Finer curl than the panorama has pixels for. Bending the lookup turns a
     // soft gradient into filaments; the second pair sharpens them.
-    vec4 w1 = texture2D(tWisps, uv * vec2(6.0, 3.0));
-    vec4 w2 = texture2D(tWisps, uv * vec2(17.0, 8.5) + 0.31);
-    vec2 bent = uv + (w1.rg - 0.5) * vec2(0.030, 0.060) + (w2.rg - 0.5) * vec2(0.009, 0.018);
-    vec3 g = texture2D(tGas, bent).rgb;
+    float lod = log2(max(length(fwidth(d)), 1e-6) * 0.674 * float(textureSize(hWisps, 0).x));
+    vec4 w1 = textureLod(hWisps, uv * vec2(6.0, 3.0), max(lod, 0.0));
+    vec4 w2 = textureLod(hWisps, uv * vec2(17.0, 8.5) + 0.31, max(lod + 1.5, 0.0));
+    vec3 g = textureLod(hGas, uv + (w1.rg - 0.5) * vec2(0.030, 0.060) + (w2.rg - 0.5) * vec2(0.009, 0.018), 0.0).rgb;
     g = g * g * g;
     float l = max(g.r, max(g.g, g.b));
     float fil = mix(0.42, 1.75, smoothstep(0.18, 0.80, w1.b)) * mix(0.70, 1.35, smoothstep(0.2, 0.8, w2.b)) * mix(0.8, 1.2, w2.a);
     g *= mix(0.85, fil, smoothstep(0.0008, 0.02, l));
     // lean the gas towards the colour of the section without repainting it
-    g = mix(g, uTint * dot(g, vec3(0.35, 0.40, 0.45)) * 1.7, uTintAmount);
-    vec3 c = uDeep * (0.55 + 0.45 * smoothstep(-0.8, 0.5, d.y)) + g * uGas * uReady;
+    g = mix(g, hTint * dot(g, vec3(0.35, 0.40, 0.45)) * 1.7, hLean);
+    return hDeep * (0.55 + 0.45 * smoothstep(-0.8, 0.5, d.y)) + g * hGain;
+  }
+  float hDice(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  // k is 1 for what is here and 0 for what is not yet
+  vec3 arrive(vec3 c, vec3 seen, float k) {
+    if (k >= 1.0) return c;
+    if (k < 0.25 && hDice(gl_FragCoord.xy) > k * 4.0) discard; // the stars behind it go one by one
+    return mix(heaven(seen), c, k);
+  }
+`;
+
+const SKY_VERT = /* glsl */ `
+  varying vec3 vWorld;
+  void main() {
+    vec4 v = inverse(projectionMatrix) * vec4(position.xy, 1.0, 1.0);
+    vWorld = transpose(mat3(viewMatrix)) * v.xyz;
+    gl_Position = vec4(position.xy, 1.0, 1.0);
+  }
+`;
+
+const SKY_FRAG = /* glsl */ `
+  uniform vec3 uSunDir, uSunTint;
+  uniform float uSunGain;
+  varying vec3 vWorld;
+  ${HEAVEN}
+  void main() {
+    vec3 c = heaven(vWorld);
     float s = dot(normalize(vWorld), uSunDir);
     c += uSunTint * uSunGain * (smoothstep(0.99992, 0.99997, s) * 46.0 + exp((s - 1.0) * 9000.0) * 2.4 + exp((s - 1.0) * 900.0) * 0.16);
     gl_FragColor = vec4(c, 1.0);
@@ -124,13 +150,14 @@ const DUST_FRAG = /* glsl */ `
   }
 `;
 
-const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
-black.needsUpdate = true;
-
 export function createSky(renderer, wisps, { small }) {
   const group = new THREE.Group();
   group.matrixAutoUpdate = false;
-  const turn = new THREE.Matrix3();
+  const turn = heaven.hTurn.value;
+  heaven.hGas.value = black;
+  heaven.hWisps.value = wisps;
+  heaven.hGain.value = 0;
+  let ready = 0;
   const turnInv = new THREE.Matrix3();
   const m4 = new THREE.Matrix4();
   const eul = new THREE.Euler();
@@ -142,17 +169,10 @@ export function createSky(renderer, wisps, { small }) {
       fragmentShader: SKY_FRAG,
       depthWrite: false,
       uniforms: {
-        uTurn: { value: turn },
-        tGas: { value: black },
-        tWisps: { value: wisps },
+        ...heaven,
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uSunTint: { value: new THREE.Color(1, 0.84, 0.94) },
         uSunGain: { value: 0 },
-        uTint: { value: new THREE.Color(0x00e5ff) },
-        uDeep: { value: new THREE.Color(0x060914) },
-        uGas: { value: 2.4 },
-        uTintAmount: { value: 0.1 },
-        uReady: { value: 0 },
       },
     })
   );
@@ -238,9 +258,8 @@ export function createSky(renderer, wisps, { small }) {
   return {
     group,
     dome,
-    turn,
     setGas(texture) {
-      dome.material.uniforms.tGas.value = texture;
+      heaven.hGas.value = texture;
     },
     update({ time, dt, camera, trail, tint: accent, yaw, pitch, roll, gas, dustGain, starGain, px, tintAmount, sun, sunGain }) {
       eul.set(pitch, yaw, roll, "YXZ");
@@ -248,12 +267,12 @@ export function createSky(renderer, wisps, { small }) {
       turn.setFromMatrix4(m4);
       turnInv.copy(turn).transpose();
       const d = dome.material.uniforms;
-      d.uTint.value.copy(accent);
       d.uSunDir.value.copy(sun);
       d.uSunGain.value = sunGain;
-      d.uGas.value = gas;
-      d.uTintAmount.value = tintAmount;
-      if (d.tGas.value !== black) d.uReady.value += (1 - d.uReady.value) * Math.min(1, dt * 1.6);
+      if (heaven.hGas.value !== black) ready += (1 - ready) * Math.min(1, dt * 1.6);
+      heaven.hTint.value.copy(accent);
+      heaven.hLean.value = tintAmount;
+      heaven.hGain.value = gas * ready;
       stars.material.uniforms.uTime.value = time;
       stars.material.uniforms.uPx.value = px;
       stars.material.uniforms.uGain.value = starGain;

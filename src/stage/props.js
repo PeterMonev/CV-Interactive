@@ -21,15 +21,22 @@ export function dress(gltf, grain, time, { small }) {
     parts[child.name] = g;
   }
 
-  const paints = {};
+  const recipes = {
+    gate: { scale: 0.30, detail: 0.8, fog: 0.0026, glowGain: 1.15 },
+    station: { scale: 0.10, detail: 0.32, fog: 0.0011 },
+    sat: { scale: 0.6, detail: 1.8, fog: 0.0042 },
+    frame: { scale: 0.4, detail: 1.2, fog: 0.0040 },
+  };
+  const sets = {};
   const bin = [];
   const keep = (m) => {
     bin.push(m);
     return m;
   };
   function set(name, { scale, detail, fog, glowGain = 1, pulse = 0.5 }) {
-    const o = { scale, detail, fog, occlusion: 0.9 };
-    paints[name] = {
+    const show = { value: 1 };
+    const o = { scale, detail, fog, occlusion: 0.9, show };
+    const paint = {
       hull: keep(surface(grain, { ...o, color: 0xaeb8d2, roughness: 0.42, wear: 0.6, grime: 0.6 })),
       dark: keep(surface(grain, { ...o, color: 0x1d2338, roughness: 0.46, metalness: 0.6, wear: 0.8, grime: 0.5 })),
       accent: keep(surface(grain, { ...o, color: 0xf01080, roughness: 0.36, wear: 0.6, grime: 0.6 })),
@@ -37,24 +44,22 @@ export function dress(gltf, grain, time, { small }) {
       black: keep(surface(grain, { ...o, color: 0x090b14, roughness: 0.55, metalness: 0.4, wear: 0.2, grime: 0.3, detail: 0 })),
       solar: keep(surface(grain, { ...o, color: 0x0a1c66, roughness: 0.18, metalness: 0.75, wear: 0, grime: 0.3, detail: detail * 1.4, env: 1.6 })),
       screen: keep(surface(grain, { ...o, color: 0x04060d, roughness: 0.12, metalness: 0.2, wear: 0, grime: 0, detail: 0 })),
-      glowA: keep(glow(0x00d9ff, 3.0 * glowGain, { pulse, time })),
-      glowB: keep(glow(0xff2fb4, 3.2 * glowGain, { pulse: pulse * 0.4, time })),
-      glowC: keep(glow(0x4dffcf, 2.6 * glowGain, { pulse, time })),
-      window: keep(glow(0xcfeaff, 1.7 * glowGain, { time })),
+      glowA: keep(glow(0x00d9ff, 3.0 * glowGain, { pulse, time, show })),
+      glowB: keep(glow(0xff2fb4, 3.2 * glowGain, { pulse: pulse * 0.4, time, show })),
+      glowC: keep(glow(0x4dffcf, 2.6 * glowGain, { pulse, time, show })),
+      window: keep(glow(0xcfeaff, 1.7 * glowGain, { time, show })),
     };
-    return paints[name];
+    return { paint, show };
   }
-  set("gate", { scale: 0.30, detail: 0.8, fog: 0.0026, glowGain: 1.15 });
-  set("station", { scale: 0.10, detail: 0.32, fog: 0.0011 });
-  set("sat", { scale: 0.6, detail: 1.8, fog: 0.0042 });
-  set("frame", { scale: 0.4, detail: 1.2, fog: 0.0040 });
+  for (const name in recipes) sets[name] = set(name, recipes[name]);
 
   const uses = { gate: "gate", spin: "gate", wheel: "station", tunnel: "station", sat: "sat", wing: "sat", frame: "frame" };
   for (const name in uses) {
     const p = parts[name];
     if (!p) continue;
-    const paint = paints[uses[name]];
+    const { paint } = sets[uses[name]];
     p.children.forEach((m) => {
+      m.userData.slot = m.material.name;
       m.material = paint[m.material.name] || paint.dark;
     });
   }
@@ -67,12 +72,17 @@ export function dress(gltf, grain, time, { small }) {
   return {
     parts,
     rocks,
-    paints,
-    clone(name) {
+    // how much of a thing has come out of the sky, 0 to 1
+    show(name, k) {
+      sets[name].show.value = k;
+    },
+    // alone: this copy arrives and leaves by itself, on g.userData.show
+    clone(name, alone = false) {
       const g = new THREE.Group();
+      const own = alone ? set(uses[name], recipes[uses[name]]) : null;
+      if (own) g.userData.show = own.show;
       parts[name].children.forEach((m) => {
-        const c = new THREE.Mesh(m.geometry, m.material);
-        g.add(c);
+        g.add(new THREE.Mesh(m.geometry, own ? own.paint[m.userData.slot] || own.paint.dark : m.material));
       });
       return g;
     },

@@ -104,7 +104,7 @@ export function createScreens(stage, props) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     mesh.renderOrder = 62;
-    const frame = props.clone("frame");
+    const frame = props.clone("frame", true);
     // what the projector throws on the dust in front of it
     const beam = new THREE.Mesh(
       new THREE.PlaneGeometry(W * 2.1, H * 2.3),
@@ -155,6 +155,7 @@ export function createScreens(stage, props) {
           try {
             const t = await picture(url, THREE.SRGBColorSpace);
             t.anisotropy = 8;
+            await breathe(); // it was a moment ago that nobody was moving
             if (over()) return t.dispose();
             renderer.initTexture(t);
             hang(screens[i], n, t);
@@ -192,15 +193,19 @@ export function createScreens(stage, props) {
     update(time, dt, z) {
       screens.forEach((s, k) => {
         const d = z - (screenStop(k) - SCREEN_AHEAD);
-        s.g.visible = d > -14 && d < 130;
+        s.g.visible = d > -16 && d < 130;
         if (!s.g.visible) return;
+        s.frame.userData.show.value = ramp(d, 122, 88) * ramp(d, -8, 2);
         const u = s.mat.uniforms;
         u.uIn.value = clamp((104 - d) / 74);
-        u.uOut.value = clamp((13.0 - d) / 15);
+        // It starts to give way as the ship closes in and is still coming apart
+        // when the ship is through: over in the last few metres it was one
+        // notch of the wheel from whole to gone.
+        u.uOut.value = clamp((17.5 - d) / 22);
         if (s.tex[0]) u.uHas.value += (1 - u.uHas.value) * Math.min(1, dt * 4);
         const there = ramp(d, 60, 34);
         s.beam.material.uniforms.uOn.value = there * (1 - u.uOut.value);
-        const k2 = 1 + (1 - ramp(d, 84, 44)) * 0.7 + u.uOut.value * 1.1;
+        const k2 = 1 + (1 - ramp(d, 84, 44)) * 0.7 + u.uOut.value ** 2 * 1.3;
         s.frame.scale.set(k2, k2, 1);
         s.frame.position.z = (1 - there) * -4;
         s.g.rotation.z = Math.sin(time * 0.3 + k) * 0.006;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { surface } from "../surfaces.js";
 import { bake } from "../bake.js";
+import { heaven, HEAVEN } from "../sky.js";
 import { NOISE3, atmosphere } from "../planet.js";
 import { scatter, pebbles, sign, wrap, MONO, DISPLAY } from "../props.js";
 import { RING_START, PLATES, PLATE_STEP } from "../route.js";
@@ -84,18 +85,21 @@ export function createOrbit(stage, props) {
   );
 
   const sun = { value: new THREE.Vector3(0, 0, -1) };
+  // how much of all this has come out of the sky
+  const seen = { value: 1 };
   const planet = new THREE.Mesh(
     new THREE.SphereGeometry(R, small ? 96 : 160, small ? 64 : 100),
     new THREE.ShaderMaterial({
-      uniforms: { tMap: { value: surfaceMap.texture }, tBands: { value: bands.texture }, tWisps: { value: wisps }, uSun: sun, uTime: clock, uCentre: { value: new THREE.Vector3() } },
+      uniforms: { tMap: { value: surfaceMap.texture }, tBands: { value: bands.texture }, tWisps: { value: wisps }, uSun: sun, uTime: clock, uCentre: { value: new THREE.Vector3() }, uShow: seen, ...heaven },
       vertexShader: /* glsl */ `
         varying vec2 vUv; varying vec3 vW; varying vec3 vN;
         void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }
       `,
       fragmentShader: /* glsl */ `
         varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-        uniform sampler2D tMap, tWisps; uniform vec3 uSun, uCentre; uniform float uTime;
+        uniform sampler2D tMap, tWisps; uniform vec3 uSun, uCentre; uniform float uTime, uShow;
         ${RING_FN}
+        ${HEAVEN}
         void main() {
           vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
           float drift = uTime * 0.0006;
@@ -118,12 +122,13 @@ export function createOrbit(stage, props) {
           // ringlight on the night side
           e += c * vec3(0.55, 0.35, 0.95) * 0.055 * smoothstep(0.35, -0.3, nl);
           e += mix(vec3(0.10, 0.45, 1.0), vec3(1.0, 0.25, 0.65), smoothstep(-0.2, 0.5, nl)) * fres * smoothstep(-0.45, 0.6, nl) * 1.25;
-          gl_FragColor = vec4(e, 1.0);
+          gl_FragColor = vec4(arrive(e, vW - cameraPosition, uShow), 1.0);
         }
       `,
     })
   );
-  const air = atmosphere(R, 9, 0x4aa8ff, 0xff3f9c, 0.95, small ? 72 : 120);
+  const AIR = 0.95;
+  const air = atmosphere(R, 9, 0x4aa8ff, 0xff3f9c, AIR, small ? 72 : 120);
 
   const ringGeo = new THREE.RingGeometry(IN, OUT, small ? 160 : 288, 1);
   ringGeo.rotateX(-Math.PI / 2);
@@ -131,10 +136,10 @@ export function createOrbit(stage, props) {
     ringGeo,
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide, transparent: true, depthWrite: false,
-      uniforms: { tBands: { value: bands.texture }, tGrain: { value: grain }, uSun: sun, uCentre: { value: new THREE.Vector3() } },
+      uniforms: { tBands: { value: bands.texture }, tGrain: { value: grain }, uSun: sun, uCentre: { value: new THREE.Vector3() }, uShow: seen },
       vertexShader: "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
       fragmentShader: /* glsl */ `
-        varying vec3 vW; uniform sampler2D tGrain; uniform vec3 uSun, uCentre;
+        varying vec3 vW; uniform sampler2D tGrain; uniform vec3 uSun, uCentre; uniform float uShow;
         ${RING_FN}
         void main() {
           vec3 d = vW - uCentre;
@@ -165,7 +170,7 @@ export function createOrbit(stage, props) {
           vec3 c = b.rgb * (0.62 + fwd) * lit * mix(1.0, 0.72 + g * 0.55, near) + b.rgb * vec3(0.10, 0.07, 0.22) * 0.5;
           c += vec3(0.80, 0.90, 1.0) * glint * lit * 1.9;
           float edge = smoothstep(2.0, 22.0, dist);
-          gl_FragColor = vec4(c, a * edge * 0.90);
+          gl_FragColor = vec4(c, a * edge * 0.90 * uShow);
         }
       `,
     })
@@ -182,7 +187,7 @@ export function createOrbit(stage, props) {
   // --- ice ---
   const ice = surface(grain, {
     color: 0xb4aee6, roughness: 0.30, metalness: 0.1, wear: 0, grime: 0.55, scale: 0.34, bump: 0.9,
-    fog: 0.0050, spin: true, time: clock, env: 1.6,
+    fog: 0.0050, spin: true, time: clock, env: 1.6, show: seen,
   });
   const len = PLATES * PLATE_STEP + 190;
   const chunks = scatter(props.rocks, ice, small ? 170 : 430, (i, p) => {
@@ -277,8 +282,10 @@ export function createOrbit(stage, props) {
         else base.set(side > 0 ? 4.9 : -4.1, side > 0 ? 0.9 + Math.sin(i * 2.4) * 0.5 : 1.9 + Math.sin(i * 2.4) * 0.5, base.z);
       });
     },
-    update(time, dt, sunDir, camera, active) {
+    update(time, dt, sunDir, camera, active, k) {
       sun.value.copy(sunDir);
+      seen.value = k;
+      air.material.uniforms.uGain.value = AIR * k;
       body.getWorldPosition(planet.material.uniforms.uCentre.value);
       ring.material.uniforms.uCentre.value.copy(planet.material.uniforms.uCentre.value);
       air.material.uniforms.uCentre.value.copy(planet.material.uniforms.uCentre.value);
@@ -292,6 +299,8 @@ export function createOrbit(stage, props) {
         const ahead = eye.z - s.base.z;
         g.visible = s.ready && ahead > -3 && ahead < 170;
         if (!g.visible) return;
+        // a dozen pixels across out there, so it may as well grow into them
+        g.scale.setScalar(ramp(ahead, 170, 132));
         // turn to face whoever is reading, and swing aside as they go by
         const near = ramp(ahead, 40, 9);
         const away = ramp(ahead, 7, 0);

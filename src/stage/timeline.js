@@ -12,25 +12,41 @@ import { HOLD } from "./tracks.js";
 
 export function createTimeline() {
   let names = [];
-  let marks = [];
-  let height = -1;
-  let view = 0;
-  let count = -1;
+  let ys = [];
+  let ts = [];
+  let slope = [];
+  let stale = true;
 
-  const state = { target: 0, t: 0, velocity: 0, scroll: 0 };
+  const state = {
+    target: 0,
+    t: 0,
+    velocity: 0,
+    scroll: 0,
+    // 0 to 1: how far into a leap we are. At 1 nothing of the scene can be
+    // seen, and that is when the place changes.
+    leap: 0,
+    way: 1,
+    away: false,
+  };
+
+  // The page tells us when it has changed; asking it every frame would make the
+  // browser work out the whole layout every frame.
+  const watch = new ResizeObserver(() => (stale = true));
+  watch.observe(document.body);
+  // The height the pinned passages are made of. On a phone that is the small
+  // one, and it stays the same while the address bar comes and goes.
+  const ruler = document.createElement("div");
+  ruler.style.cssText = "position:fixed;top:0;left:-9px;width:1px;height:100svh;visibility:hidden;pointer-events:none";
+  document.body.appendChild(ruler);
 
   function measure(force = false) {
-    const doc = document.documentElement;
-    const h = doc.scrollHeight;
-    // On a phone the address bar slides away mid-scroll and the viewport grows
-    // by eighty pixels. Measuring against that would nudge the whole world.
-    const vh = state.coarse ? Math.max(view, window.innerHeight) : window.innerHeight;
-    if (!force && h === height && vh === view && count === marks.length) return;
-    height = h;
-    view = vh;
-    const y0 = window.scrollY || doc.scrollTop || 0;
+    if (!stale && !force) return;
+    stale = false;
+    const vh = ruler.offsetHeight || window.innerHeight;
+    const y0 = window.scrollY;
     names = [];
-    marks = [];
+    ys = [];
+    ts = [];
     document.querySelectorAll("[data-track]").forEach((el, i) => {
       const r = el.getBoundingClientRect();
       const top = i === 0 ? 0 : r.top + y0;
@@ -38,37 +54,62 @@ export function createTimeline() {
       // that is not still gets about half a screen before the next takes over.
       const end = top + Math.max(r.height - vh, Math.min(vh * 0.55, r.height * 0.6), 1);
       names.push(el.dataset.track);
-      marks.push({ y: top, t: i }, { y: end, t: i + HOLD });
+      ys.push(top, end);
+      ts.push(i, i + HOLD);
     });
-    count = marks.length;
+    // A block and the way to the next one take very different amounts of
+    // scrolling. Joined with straight lines the ship would change speed with a
+    // jolt at every joint, under a finger that has not changed its own.
+    const n = ys.length;
+    const d = [];
+    for (let i = 0; i < n - 1; i++) d.push((ts[i + 1] - ts[i]) / Math.max(1, ys[i + 1] - ys[i]));
+    slope = ys.map((_, i) => {
+      if (i === 0 || i === n - 1) return d[i === 0 ? 0 : n - 2] || 0;
+      const h0 = ys[i] - ys[i - 1];
+      const h1 = ys[i + 1] - ys[i];
+      return (3 * (h0 + h1)) / ((2 * h1 + h0) / d[i - 1] + (h1 + 2 * h0) / d[i]);
+    });
+  }
+
+  // from a place on the page to a moment of the trip
+  function timeAt(y) {
+    const n = ys.length;
+    if (!n) return 0;
+    if (y <= ys[0]) return ts[0];
+    if (y >= ys[n - 1]) return ts[n - 1];
+    let i = 0;
+    while (y > ys[i + 1]) i++;
+    const h = ys[i + 1] - ys[i];
+    const s = (y - ys[i]) / h;
+    const s2 = s * s;
+    const s3 = s2 * s;
+    return (
+      (2 * s3 - 3 * s2 + 1) * ts[i] + (s3 - 2 * s2 + s) * h * slope[i] +
+      (-2 * s3 + 3 * s2) * ts[i + 1] + (s3 - s2) * h * slope[i + 1]
+    );
+  }
+
+  // and back again
+  function scrollAt(t) {
+    measure();
+    let a = ys[0] || 0;
+    let b = ys[ys.length - 1] || 0;
+    for (let i = 0; i < 40 && b - a > 0.25; i++) {
+      const m = (a + b) / 2;
+      if (timeAt(m) < t) a = m;
+      else b = m;
+    }
+    return (a + b) / 2;
   }
 
   function read() {
-    if (!marks.length) return 0;
-    const doc = document.documentElement;
-    const y = window.scrollY || doc.scrollTop || 0;
-    state.scroll = y;
-    if (y <= marks[0].y) return marks[0].t;
-    for (let i = 1; i < marks.length; i++) {
-      if (y <= marks[i].y) {
-        const a = marks[i - 1];
-        const b = marks[i];
-        return a.t + ((y - a.y) / Math.max(1, b.y - a.y)) * (b.t - a.t);
-      }
-    }
-    return marks[marks.length - 1].t;
+    state.scroll = window.scrollY;
+    return timeAt(state.scroll);
   }
 
-  // Critically damped, so the camera has mass: it leaves late, arrives soft,
+  // Critically damped, so the camera has mass: it leaves soft, arrives soft,
   // and never overshoots the place the page has stopped at.
-  function step(dt, omega = 7.5) {
-    measure();
-    state.target = read();
-    const x = state.t - state.target;
-    // a jump from the navigation is a cut, not a fifteen-screen flight
-    if (Math.abs(x) > 2.4) {
-      state.t = state.target - Math.sign(x) * -1.1;
-    }
+  function follow(dt, omega) {
     const d = state.t - state.target;
     const e = Math.exp(-omega * dt);
     const v = state.velocity;
@@ -79,6 +120,53 @@ export function createTimeline() {
       state.t = state.target;
       state.velocity = 0;
     }
+  }
+
+  // Half the page in one go (a click in the menu, the End key, the scroll bar
+  // pulled down) is not a flight, it is a leap: out of here, and in over there.
+  // Everything between the two would only be a flicker.
+  let going = null;
+  function depart(then = null) {
+    if (going) {
+      if (then) going.then = then;
+      return;
+    }
+    going = { then, dir: 0, waited: 0 };
+    state.away = true;
+  }
+
+  function step(dt, omega) {
+    measure();
+    const was = state.target;
+    state.target = read();
+    const rate = Math.abs(state.target - was) / dt;
+    if (!going && Math.abs(state.target - state.t) > 1.35) depart();
+    if (going) {
+      const g = going;
+      state.leap = Math.min(1, state.leap + dt / 0.34);
+      // A click takes the ship forward wherever the place is on the page; a hand
+      // on the scroll bar takes it the way the hand goes.
+      g.dir = state.way = g.dir || (g.then ? 1 : Math.sign(state.target - state.t) || 1);
+      // the ship keeps moving until the light has closed over it
+      state.velocity += (g.dir * 0.5 - state.velocity) * Math.min(1, dt * 14);
+      state.t += state.velocity * dt;
+      if (state.leap < 1) return state.t;
+      if (g.then) {
+        g.then();
+        g.then = null;
+        return state.t;
+      }
+      // whoever is still pulling the scroll bar has not arrived yet
+      g.waited += dt;
+      if (rate > 2 && g.waited < 1.5) return state.t;
+      going = null;
+      state.away = false;
+      state.t = Math.max(0, state.target - g.dir * 0.16);
+      state.velocity = g.dir * 0.4;
+      return state.t;
+    }
+    state.leap = Math.max(0, state.leap - dt / 0.75);
+    follow(dt, omega);
     return state.t;
   }
 
@@ -86,12 +174,22 @@ export function createTimeline() {
     state,
     measure,
     step,
+    depart,
+    timeAt(y) {
+      measure();
+      return timeAt(y);
+    },
+    scrollAt,
     names: () => names,
     snap() {
       measure(true);
       state.target = read();
       state.t = state.target;
       state.velocity = 0;
+    },
+    dispose() {
+      watch.disconnect();
+      ruler.remove();
     },
   };
 }
