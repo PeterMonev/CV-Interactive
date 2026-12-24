@@ -740,6 +740,10 @@
     min-height: 0;
     max-height: 42svh;
   }
+  /* there is no Tab on a phone, and the buttons say the rest */
+  .act-term .term-hint {
+    display: none;
+  }
   .contact .contact-grid {
     grid-template-columns: 1fr;
   }

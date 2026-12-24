@@ -771,7 +771,9 @@
         background: rgba(0,229,255,0.07);
       }
       .term-body { padding: 22px 20px 24px; font-family: 'JetBrains Mono', monospace; font-size: var(--text-sm); line-height: 1.85; min-height: 230px; max-height: 360px; overflow-y: auto; }
-      .intro-pre { margin: 0; white-space: pre-wrap; }
+      .intro-pre { margin: 0; white-space: pre-wrap; font: inherit; }
+      .intro-pre .caret { display: inline-block; width: 0; white-space: nowrap; }
+      .term-wait { visibility: hidden; }
       .term-log { margin-top: 4px; }
       .term-line { white-space: pre-wrap; margin-top: 6px; display: flex; align-items: center; flex-wrap: wrap; }
       .term-in { color: var(--text); }

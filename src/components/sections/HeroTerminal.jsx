@@ -7,6 +7,7 @@ import { EDUCATION } from "../../data/education.js";
 import { EXPERIENCE } from "../../data/experience.js";
 import { NAV_LINKS } from "../../data/nav.js";
 import { tx } from "../../i18n/index.jsx";
+import { whenSeen } from "../../utils/seen.js";
 
 const en = (v) => tx(v, "en");
 
@@ -45,28 +46,36 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
     () => CODE_TOKENS.reduce((sum, tok) => sum + tok.t.length, 0),
     []
   );
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(-1); // nothing is typed before somebody can watch it
   const [ready, setReady] = useState(false);
   const [history, setHistory] = useState([]);
   const [input, setInput] = useState("");
   const bodyRef = useRef(null);
   const inputRef = useRef(null);
+  const caretRef = useRef(null);
   // recall of previously entered commands; index -1 means "editing a fresh line"
   const [cmdHistory, setCmdHistory] = useState([]);
   const [histIndex, setHistIndex] = useState(-1);
 
+  useEffect(() => whenSeen(bodyRef.current, 0.3, () => setCount(0)), []);
+
   useEffect(() => {
+    if (count < 0) return undefined;
     if (count >= total) {
       setReady(true);
-      return;
+      return undefined;
     }
     const id = setTimeout(() => setCount((c) => c + 1), 16);
     return () => clearTimeout(id);
   }, [count, total]);
 
   useEffect(() => {
-    if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
-  }, [history, count]);
+    const body = bodyRef.current;
+    if (!body) return;
+    const caret = caretRef.current;
+    if (caret) body.scrollTop = Math.max(0, caret.offsetTop + 40 - body.clientHeight);
+    else if (ready) body.scrollTop = body.scrollHeight;
+  }, [history, count, ready]);
 
   const printLines = useCallback((lines) => {
     setHistory((h) => [...h, ...lines.map((text) => ({ type: "out", text }))]);
@@ -291,19 +300,23 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
     }
   }
 
-  let remaining = count;
-  const introRendered = [];
-  for (let i = 0; i < CODE_TOKENS.length; i++) {
-    const tok = CODE_TOKENS[i];
-    if (remaining <= 0) break;
-    const take = Math.min(tok.t.length, remaining);
-    introRendered.push(
+  // All of it is there from the start, and only shows itself letter by letter.
+  // A window that grows with every line pushes about whatever is around it.
+  let left = Math.max(0, count);
+  let marked = ready;
+  const intro = CODE_TOKENS.map((tok, i) => {
+    const take = Math.min(tok.t.length, left);
+    left -= take;
+    const here = !marked && take < tok.t.length;
+    marked = marked || here;
+    return (
       <span key={i} className={`tok-${tok.c}`}>
         {tok.t.slice(0, take)}
+        {here && <span className="caret" ref={caretRef}>▌</span>}
+        {take < tok.t.length && <span className="term-wait">{tok.t.slice(take)}</span>}
       </span>
     );
-    remaining -= take;
-  }
+  });
 
   return (
     <div
@@ -312,56 +325,51 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
     >
       <div className="term-bar">
         <span className="term-path">~/peter-monev.dev</span>
-        {ready && <span className="term-hint">type 'help' · tab completes</span>}
+        <span className={`term-hint ${ready ? "" : "term-wait"}`}>type 'help' · tab completes</span>
       </div>
       <div className="term-body" ref={bodyRef}>
-        <pre className="intro-pre">
-          {introRendered}
-          {!ready && <span className="caret">▌</span>}
-        </pre>
-        {ready && (
-          <div className="term-log">
-            {history.map((line, i) => (
-              <div key={i} className={`term-line term-${line.type}`}>
-                {line.type === "in" ? (
-                  <span className="term-prompt-sym">$ </span>
-                ) : null}
-                {line.text}
-              </div>
-            ))}
-            {history.length === 0 && (
-              <div className="term-suggest">
-                <span className="term-suggest-label">try</span>
-                {SUGGESTED.map((cmd) => (
-                  <button
-                    key={cmd}
-                    type="button"
-                    className="term-suggest-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      runCommand(cmd);
-                    }}
-                  >
-                    {cmd}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="term-line term-in">
-              <span className="term-prompt-sym">$ </span>
-              <input
-                ref={inputRef}
-                className="term-input"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                autoComplete="off"
-                spellCheck="false"
-                aria-label="Terminal command input"
-              />
+        <pre className="intro-pre">{intro}</pre>
+        <div className={`term-log ${ready ? "" : "term-wait"}`}>
+          {history.map((line, i) => (
+            <div key={i} className={`term-line term-${line.type}`}>
+              {line.type === "in" ? (
+                <span className="term-prompt-sym">$ </span>
+              ) : null}
+              {line.text}
             </div>
+          ))}
+          {history.length === 0 && (
+            <div className="term-suggest">
+              <span className="term-suggest-label">try</span>
+              {SUGGESTED.map((cmd) => (
+                <button
+                  key={cmd}
+                  type="button"
+                  className="term-suggest-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    runCommand(cmd);
+                  }}
+                >
+                  {cmd}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="term-line term-in">
+            <span className="term-prompt-sym">$ </span>
+            <input
+              ref={inputRef}
+              className="term-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              autoComplete="off"
+              spellCheck="false"
+              aria-label="Terminal command input"
+            />
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
