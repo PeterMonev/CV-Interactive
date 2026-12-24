@@ -3,15 +3,31 @@ import * as THREE from "three";
 // Textures the page makes for itself on the graphics card, once, at start-up.
 // Nothing here is downloaded: a planet's surface and the grain on the hull cost
 // a few milliseconds instead of a few hundred kilobytes.
+//
+// Drawing them is quick. Building the programs that draw them is not: on
+// Windows the shader compiler unrolls every loop it can count, and nine octaves
+// of noise in five places kept a first visit frozen for five seconds. So every
+// loop here runs to a number the compiler is not told, and nothing waits for a
+// program on the thread that draws the page.
 
 const VERT = /* glsl */ `
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
-quad.frustumCulled = false;
+const plane = new THREE.PlaneGeometry(2, 2);
 const cam = new THREE.Camera();
+
+let waiting = [];
+// resolves when everything asked for so far has been drawn
+export function baked() {
+  const all = Promise.all(waiting);
+  waiting = [];
+  return all;
+}
+
+// always 1, and only we know it
+export const ONE = { value: 1 };
 
 export function bake(renderer, fragment, width, height, { uniforms = {}, wrapS, wrapT, srgb = false } = {}) {
   const target = new THREE.WebGLRenderTarget(width, height, {
@@ -27,22 +43,32 @@ export function bake(renderer, fragment, width, height, { uniforms = {}, wrapS, 
   const material = new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: fragment,
-    uniforms,
+    uniforms: { uOne: ONE, ...uniforms },
     depthTest: false,
     depthWrite: false,
   });
-  quad.material = material;
-  const previous = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  renderer.render(quad, cam);
-  renderer.setRenderTarget(previous);
-  material.dispose();
+  const quad = new THREE.Mesh(plane, material);
+  quad.frustumCulled = false;
+  let gone = false;
+  target.addEventListener("dispose", () => (gone = true));
+  waiting.push(
+    renderer.compileAsync(quad, cam).then(() => {
+      if (!gone) {
+        const previous = renderer.getRenderTarget();
+        renderer.setRenderTarget(target);
+        renderer.render(quad, cam);
+        renderer.setRenderTarget(previous);
+      }
+      material.dispose();
+    })
+  );
   return target;
 }
 
 // Periodic value noise: the lattice wraps, so the texture tiles with no seam
 // however far a surface repeats it.
 export const NOISE_LIB = /* glsl */ `
+  uniform int uOne;
   float h21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
   vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 17.17)); }
   float vnoise(vec2 p, vec2 period) {
@@ -54,8 +80,7 @@ export const NOISE_LIB = /* glsl */ `
   }
   float fbm(vec2 p, vec2 period, int oct) {
     float s = 0.0, a = 0.5, n = 0.0;
-    for (int i = 0; i < 9; i++) {
-      if (i >= oct) break;
+    for (int i = 0; i < oct * uOne; i++) {
       s += a * vnoise(p, period); n += a;
       p *= 2.0; period *= 2.0; a *= 0.52;
     }
@@ -63,8 +88,7 @@ export const NOISE_LIB = /* glsl */ `
   }
   float ridged(vec2 p, vec2 period, int oct) {
     float s = 0.0, a = 0.5, n = 0.0;
-    for (int i = 0; i < 8; i++) {
-      if (i >= oct) break;
+    for (int i = 0; i < oct * uOne; i++) {
       float v = 1.0 - abs(vnoise(p, period) * 2.0 - 1.0);
       s += a * v * v; n += a;
       p *= 2.0; period *= 2.0; a *= 0.5;

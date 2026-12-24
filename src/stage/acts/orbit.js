@@ -65,7 +65,7 @@ export function createOrbit(stage, props) {
         // shear the lookup along the latitudes, then stir it
         float lat = p.y;
         vec3 q = vec3(p.x * 1.5, lat * 7.0, p.z * 1.5);
-        vec3 w = vec3(fbm3(q * 1.6 + 3.0, 5), fbm3(q * 1.6 + 19.0, 5), fbm3(q * 1.6 + 41.0, 5)) - 0.5;
+        vec3 w = warp3(q * 1.6, vec3(3.0), vec3(19.0), vec3(41.0), 5) - 0.5;
         float turb = fbm3(vec3(p.x * 4.0, lat * 26.0, p.z * 4.0) + w * vec3(3.4, 5.4, 3.4), 7);
         float band = 0.5 + 0.5 * sin(lat * 21.0 + w.y * 5.0 + (turb - 0.5) * 3.2);
         // one great storm

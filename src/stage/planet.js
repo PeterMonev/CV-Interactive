@@ -4,6 +4,7 @@ import { bake } from "./bake.js";
 // Noise in three dimensions, sampled on the sphere itself, so there is no seam
 // and nothing pinches at the poles.
 export const NOISE3 = /* glsl */ `
+  uniform int uOne;
   float h31(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float vn3(vec3 x) {
     vec3 i = floor(x), f = fract(x);
@@ -14,13 +15,22 @@ export const NOISE3 = /* glsl */ `
   const mat3 M3 = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
   float fbm3(vec3 p, int oct) {
     float s = 0.0, a = 0.5, n = 0.0;
-    for (int i = 0; i < 9; i++) { if (i >= oct) break; s += a * vn3(p); n += a; p = M3 * p * 2.03; a *= 0.52; }
+    for (int i = 0; i < oct * uOne; i++) { s += a * vn3(p); n += a; p = M3 * p * 2.03; a *= 0.52; }
     return s / n;
   }
   float ridge3(vec3 p, int oct) {
     float s = 0.0, a = 0.5, n = 0.0;
-    for (int i = 0; i < 8; i++) { if (i >= oct) break; float v = 1.0 - abs(vn3(p) * 2.0 - 1.0); s += a * v * v; n += a; p = M3 * p * 2.07; a *= 0.5; }
+    for (int i = 0; i < oct * uOne; i++) { float v = 1.0 - abs(vn3(p) * 2.0 - 1.0); s += a * v * v; n += a; p = M3 * p * 2.07; a *= 0.5; }
     return s / n;
+  }
+  // three at once, each looked up somewhere else
+  vec3 warp3(vec3 p, vec3 a, vec3 b, vec3 c, int oct) {
+    vec3 w = vec3(0.0);
+    for (int k = 0; k < 3 * uOne; k++) {
+      vec3 o = k == 0 ? a : (k == 1 ? b : c);
+      w += fbm3(p + o, oct) * vec3(k == 0, k == 1, k == 2);
+    }
+    return w;
   }
   vec3 onSphere(vec2 uv) {
     float a = uv.x * 6.2831853, b = (uv.y - 0.5) * 3.14159265;
@@ -103,10 +113,10 @@ export function createHomeWorld(renderer, grain, { small }) {
       ${NOISE3}
       void main() {
         vec3 p = onSphere(vUv);
-        vec3 q = p * 2.1 + vec3(fbm3(p * 2.4 + 4.0, 4), fbm3(p * 2.4 + 9.0, 4), fbm3(p * 2.4 + 14.0, 4)) * 1.1;
+        vec3 q = p * 2.1 + warp3(p * 2.4, vec3(4.0), vec3(9.0), vec3(14.0), 4) * 1.1;
         float land = fbm3(q, 8);
         vec3 c = p * vec3(2.6, 4.6, 2.6) + 20.0;
-        vec3 curl = vec3(fbm3(c + 1.7, 5), fbm3(c + 7.2, 5), fbm3(c + 11.9, 5)) - 0.5;
+        vec3 curl = warp3(c, vec3(1.7), vec3(7.2), vec3(11.9), 5) - 0.5;
         float cloud = fbm3(c * 1.15 + curl * 3.4, 8);
         float live = fbm3(p * 7.0 + 40.0, 5) * 0.6 + fbm3(p * 24.0 + 60.0, 4) * 0.4;
         gl_FragColor = vec4(land, cloud, live, ridge3(p * 14.0, 5));

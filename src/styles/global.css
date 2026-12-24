@@ -220,7 +220,7 @@
         background: linear-gradient(90deg, transparent, rgba(0,229,255,0.5) 30%, rgba(139,92,246,0.45) 65%, transparent);
         pointer-events: none;
       }
-      .nav-brand { display: flex; align-items: center; gap: 8px; background: none; border: none; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: var(--text-sm); letter-spacing: 0.02em; }
+      .nav-brand { display: flex; align-items: center; gap: 8px; flex-shrink: 0; white-space: nowrap; background: none; border: none; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: var(--text-sm); letter-spacing: 0.02em; }
       .nav-brand svg { color: var(--cyan); filter: drop-shadow(0 0 9px rgba(0,229,255,0.5)); transition: filter 0.25s ease; }
       .nav-brand:hover svg { filter: drop-shadow(0 0 15px rgba(0,229,255,0.9)); }
       /* The links were the only group in the header without a shell of its own,
@@ -242,7 +242,10 @@
       .nav-link {
         position: relative; z-index: 1; background: none; border: none;
         color: var(--muted); font-size: var(--text-sm); font-weight: 500;
-        padding: 8px 14px; border-radius: 999px;
+        padding: 8px 14px; border-radius: 999px; white-space: nowrap;
+        /* Bulgarian needs 968px for the same nine words English fits in 872.
+           The room comes out of the padding, down to a 1280 window. */
+        padding-inline: clamp(8px, calc(8.2px + (100vw - 1280px) * 0.048), 14px);
         transition: color 0.25s ease;
       }
       .nav-link {
@@ -1324,6 +1327,19 @@
         .cv-root .flip-card { height: 420px; }
       }
 
+      /* below this the nine links do not fit on one line in both languages */
+      @media (max-width: 1270px) {
+        .nav-links { display: none; }
+        .nav-toggle { display: inline-flex; }
+        .nav-right { gap: 10px; }
+        .nav-mobile {
+          display: flex; flex-direction: column; position: sticky; top: 61px; z-index: 49;
+          background: rgba(10,14,26,0.96); backdrop-filter: blur(14px); border-bottom: 1px solid var(--border);
+          padding: 10px 6vw 18px;
+        }
+        .nav-mobile button { background: none; border: none; color: var(--muted); text-align: left; padding: 10px 0; font-size: var(--text-base); }
+      }
+
       @media (max-width: 900px) {
         .about-grid { grid-template-columns: 1fr; }
         .photo-frame { max-width: 200px; margin: 0 auto; }
@@ -1334,16 +1350,7 @@
         .gh-count-num { font-size: var(--text-3xl); }
         .cs-panel { padding: 4px 18px 22px; }
         .cs-toggle { padding: 18px; }
-        .nav-links { display: none; }
-        .nav-toggle { display: inline-flex; }
-        .nav-right { gap: 10px; }
         .lang-btn { padding: 5px 8px; font-size: var(--text-2xs); }
-        .nav-mobile {
-          display: flex; flex-direction: column; position: sticky; top: 61px; z-index: 49;
-          background: rgba(10,14,26,0.96); backdrop-filter: blur(14px); border-bottom: 1px solid var(--border);
-          padding: 10px 6vw 18px;
-        }
-        .nav-mobile button { background: none; border: none; color: var(--muted); text-align: left; padding: 10px 0; font-size: var(--text-base); }
         .stats { grid-template-columns: repeat(2, 1fr); }
         .edu-grid { grid-template-columns: 1fr; }
         .edu-card-top { flex-wrap: wrap; }

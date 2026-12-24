@@ -162,7 +162,8 @@ export function createScript(stage) {
   ]);
   // on a phone the words are at the bottom, so the direction is up
   const scrimTall = track([
-    [at("home"), [0.55, 1.62, 1.30]], [at("terminal", 0.3), [0.2, 0.3, 0.8]], [at("about"), [0.72, 2.2, 3.0]], [at("about", 1), [0.72, 2.2, 3.0]], [at("layers", 0.05), [0.62, 0.34, 0.56]], [at("layers", 1), [0.62, 0.34, 0.56]],
+    [at("home"), [0.55, 1.62, 1.30]], [at("terminal", 0.3), [0.2, 0.3, 0.8]], [at("about"), [0.72, 2.2, 3.0]], [at("about", 1), [0.72, 2.2, 3.0]], [at("layers", 0.05), [0.62, 0.34, 0.56]], [at("layers", 0.22), [0.62, 0.34, 0.56]],
+    [at("layers", 0.30), [0.88, 0.35, 0.50]], [at("layers", 0.90), [0.88, 0.35, 0.50]], [at("layers", 1), [0.62, 0.34, 0.56]],
     [at("job0"), [0.70, 0.50, 0.72]], [at("job2", 1), [0.70, 0.50, 0.72]], [at("education"), [0.70, 0.70, 1.0]], [at("education", 1), [0.70, 0.70, 1.0]],
     [at("certificates"), [0.5, 0.18, 0.42]], [at("certificates", 1), [0.5, 0.18, 0.42]], [at("skills"), [0.60, 0.32, 0.56]], [at("skills", 1), [0.60, 0.32, 0.56]],
     [at("projects"), [0.70, 2.2, 3.0]], [at("projects", 1), [0.70, 2.2, 3.0]], [at("hologram"), [0.55, 0.32, 0.56]], [at("hologram", 1), [0.55, 0.32, 0.56]],

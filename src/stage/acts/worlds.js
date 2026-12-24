@@ -222,16 +222,16 @@ export function createWorlds(stage) {
     precision highp float; varying vec2 vUv; ${NOISE3}
     void main() {
       vec3 p = onSphere(vUv);
-      vec3 q = p * 1.9 + vec3(fbm3(p * 2.2 + 31.0, 4), fbm3(p * 2.2 + 37.0, 4), fbm3(p * 2.2 + 43.0, 4)) * 1.3;
+      vec3 q = p * 1.9 + warp3(p * 2.2, vec3(31.0), vec3(37.0), vec3(43.0), 4) * 1.3;
       vec3 c = p * vec3(2.2, 4.4, 2.2) + 9.0;
-      vec3 curl = vec3(fbm3(c + 1.7, 5), fbm3(c + 7.2, 5), fbm3(c + 11.9, 5)) - 0.5;
+      vec3 curl = warp3(c, vec3(1.7), vec3(7.2), vec3(11.9), 5) - 0.5;
       gl_FragColor = vec4(fbm3(q, 8), fbm3(c * 1.2 + curl * 4.2, 8), fbm3(p * 9.0, 6), 1.0);
     }`, mapSize, mapSize / 2, { wrapT: THREE.ClampToEdgeWrapping });
   const crust = bake(renderer, /* glsl */ `
     precision highp float; varying vec2 vUv; ${NOISE3}
     void main() {
       vec3 p = onSphere(vUv);
-      vec3 w = vec3(fbm3(p * 2.6 + 3.0, 5), fbm3(p * 2.6 + 13.0, 5), fbm3(p * 2.6 + 23.0, 5)) - 0.5;
+      vec3 w = warp3(p * 2.6, vec3(3.0), vec3(13.0), vec3(23.0), 5) - 0.5;
       float r = ridge3(p * 2.5 + w * 1.6, 7);
       gl_FragColor = vec4(fbm3(p * 3.0 + w * 1.9, 9), r, fbm3(p * 1.6 + 50.0, 4), 1.0);
     }`, mapSize, mapSize / 2, { wrapT: THREE.ClampToEdgeWrapping });

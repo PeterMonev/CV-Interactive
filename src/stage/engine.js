@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { bakeGrain, bakeWisps } from "./bake.js";
+import { baked, bakeGrain, bakeWisps } from "./bake.js";
 import { createPost } from "./post.js";
 import { createSky } from "./sky.js";
 import { createShip } from "./ship.js";
@@ -9,6 +9,7 @@ import { createHomeWorld } from "./planet.js";
 import { createTimeline, clamp, ramp } from "./timeline.js";
 import { createScript } from "./script.js";
 import { dress } from "./props.js";
+import { picture } from "./picture.js";
 import { stageTick } from "./copy.js";
 import { createFlight } from "./acts/flight.js";
 import { createOrbit } from "./acts/orbit.js";
@@ -35,6 +36,7 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.autoClear = false;
   renderer.setClearColor(0x000000, 1);
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // three round trips to the driver per program
   renderer.shadowMap.enabled = !small;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const canvas = renderer.domElement;
@@ -114,7 +116,6 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
     envTarget = next;
     scene.environment = next.texture;
   }
-  buildEnvironment(null);
 
   // --- cast --------------------------------------------------------------
   const world = createHomeWorld(renderer, grain, { small });
@@ -143,15 +144,18 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
     return found;
   }
 
-  // Draws an act once, eight pixels wide, where nobody can see it.
+  // Draws one piece of an act once, eight pixels wide, where nobody can see it.
   const tiny = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 4 });
-  function rehearse(act) {
+  function rehearse(act, piece) {
     const was = [];
-    act.traverse((o) => {
+    const set = (o, seen) => {
       was.push([o, o.visible, o.frustumCulled]);
-      o.visible = true;
+      o.visible = seen;
       o.frustumCulled = false;
-    });
+    };
+    set(act, true);
+    if (piece !== act) act.children.forEach((c) => c !== piece && set(c, false));
+    piece.traverse((o) => o !== act && set(o, true));
     const rest = scene.children.filter((c) => c !== act && c !== dolly && c.visible);
     rest.forEach((c) => (c.visible = false));
     renderer.setRenderTarget(tiny);
@@ -159,86 +163,116 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
     rest.forEach((c) => (c.visible = true));
-    was.forEach(([o, v, f]) => {
+    was.reverse().forEach(([o, v, f]) => {
       o.visible = v;
       o.frustumCulled = f;
     });
   }
 
-  const shipReady = loader.loadAsync("/models/ship.glb").then((gltf) => {
+  // Programs are built by the driver while the page goes on; nothing is drawn
+  // with one that is not finished.
+  const build = (what) => renderer.compileAsync(what, camera, scene).catch(() => {});
+
+  const gasReady = picture(small ? GAS.small : GAS.big)
+    .catch(() => null)
+    .then((t) => {
+      if (dead) return t && t.dispose();
+      if (t) {
+        t.wrapS = THREE.RepeatWrapping;
+        t.generateMipmaps = false;
+        t.minFilter = THREE.LinearFilter;
+        sky.setGas(t);
+      }
+      buildEnvironment(t);
+    });
+  const shipReady = Promise.all([loader.loadAsync("/models/ship.glb"), gasReady]).then(async ([gltf]) => {
     if (dead) return;
-    stage.ship = createShip(gltf, grain, clock, { small });
-    dolly.add(stage.ship.root);
+    const ship = createShip(gltf, grain, clock, { small });
+    await build(ship.root);
+    if (dead) return ship.dispose();
+    stage.ship = ship;
+    dolly.add(ship.root);
   });
-  // Nobody needs the far end of the trip while they are reading the first
-  // line of it, so the rest is fetched once the ship is flying.
-  const worldReady = shipReady.then(() => loader.loadAsync("/models/world.glb")).then(async (gltf) => {
-    if (dead) return;
-    const props = (stage.props = dress(gltf, grain, clock, { small }));
-    const fonts = document.fonts ? document.fonts.ready.catch(() => {}) : Promise.resolve();
-    await fonts;
+  const opening = Promise.allSettled([baked(), post.build(), build(sky.group), build(world.group), shipReady]);
+
+  // Nobody needs the far end of the trip while they are reading the first line
+  // of it. It is fetched once the ship is flying, and put together once the
+  // ship has arrived, or sooner for someone in a hurry.
+  const arrived = () =>
+    new Promise((go) => {
+      const look = () => (dead || stage.intro >= 1 || timeline.state.t > 0.3 ? go() : setTimeout(look, 80));
+      look();
+    });
+  const fetched = opening.then(() => !dead && fetch("/models/world.glb")).then((r) => {
+    if (dead) return null;
+    if (!r.ok) throw new Error("world.glb " + r.status);
+    return r.arrayBuffer();
+  });
+  const worldReady = Promise.all([fetched, opening.then(arrived)]).then(async ([file]) => {
     if (dead) return;
     const breathe = () => new Promise((r) => setTimeout(r, 30));
-    const add = async (name, act) => {
-      stage[name] = act;
-      act.group.visible = false;
-      scene.add(act.group);
-      script.relayout();
-      await breathe();
+    // Asking the driver anything while it still has work queued stops this
+    // thread until the work is done. So: wait, without asking.
+    const settle = async () => {
+      const gl = renderer.getContext();
+      const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      do await breathe();
+      while (mark && !dead && !gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED);
+      if (mark) gl.deleteSync(mark);
     };
-    await add("flight", createFlight(stage, props));
+    const gltf = await loader.parseAsync(file, "");
     if (dead) return;
-    const station = props.clone("wheel");
-    station.add(...props.clone("tunnel").children);
-    station.visible = false;
-    stage.station = station;
-    scene.add(station);
-    script.relayout();
-    await add("orbit", createOrbit(stage, props));
-    if (dead) return;
-    await add("worlds", createWorlds(stage));
-    if (dead) return;
-    await add("screens", createScreens(stage, props));
-    if (dead) return;
-    stage.hole = createHole(stage);
-    scene.add(stage.hole.mesh);
-    // Shaders compile in the background here rather than in the first frame
-    // that needs them, which is the frame someone is scrolling through.
-    const acts = [stage.flight.group, station, stage.orbit.group, stage.worlds.group, stage.screens.group, stage.hole.mesh];
-    for (const a of acts) {
+    const props = (stage.props = dress(gltf, grain, clock, { small }));
+    await (document.fonts ? document.fonts.ready.catch(() => {}) : null);
+    await breathe();
+    const acts = [];
+    // Each part is finished out of sight and only then hung in the scene: its
+    // textures drawn, its programs built, its geometry with the driver. A part
+    // that is not ready when someone gets there is missing, not broken.
+    const add = async (name, make) => {
       if (dead) return;
-      const was = a.visible;
-      a.visible = true;
-      const pending = renderer.compileAsync ? renderer.compileAsync(a, camera, scene) : null;
-      a.visible = was;
-      if (pending) await pending.catch(() => {});
-      await breathe();
-    }
-    // The same goes for pictures and geometry: a driver takes them when they
-    // are first drawn, and eighteen signs in one frame is a stutter.
-    for (const a of acts) {
-      for (const t of texturesOf(a)) {
+      const act = make();
+      const root = act.group || act.mesh || act;
+      acts.push([name, act]);
+      await baked();
+      await settle();
+      if (dead) return;
+      await build(root);
+      for (const t of texturesOf(root)) {
         if (dead) return;
         renderer.initTexture(t);
         await breathe();
       }
       if (dead) return;
-      rehearse(a);
+      root.visible = false;
+      scene.add(root);
+      for (const piece of root.children.length ? [...root.children] : [root]) {
+        await settle();
+        if (dead) return;
+        rehearse(root, piece);
+      }
+      stage[name] = act;
+      script.relayout();
       await breathe();
-    }
+    };
+    stage.half = acts;
+    await add("flight", () => createFlight(stage, props));
+    await add("station", () => {
+      const station = props.clone("wheel");
+      station.add(...props.clone("tunnel").children);
+      return station;
+    });
+    await add("orbit", () => createOrbit(stage, props));
+    await add("worlds", () => createWorlds(stage));
+    await add("screens", () => createScreens(stage, props));
+    await add("hole", () => createHole(stage));
     stage.complete = true;
-    await stage.screens.fetch(renderer, breathe, () => dead);
+    performance.mark("stage-complete");
+    if (!dead) await stage.screens.fetch(renderer, breathe, () => dead);
   });
   // Without the second half of the models the first half still flies.
   worldReady.catch(() => (stage.complete = true));
-  new THREE.TextureLoader().load(small ? GAS.small : GAS.big, (t) => {
-    if (dead) return t.dispose();
-    t.wrapS = THREE.RepeatWrapping;
-    t.generateMipmaps = false;
-    t.minFilter = THREE.LinearFilter;
-    sky.setGas(t);
-    buildEnvironment(t);
-  });
 
   const timeline = createTimeline();
   timeline.state.coarse = coarse;
@@ -355,12 +389,14 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
   };
   canvas.addEventListener("webglcontextlost", lost);
 
-  timeline.snap();
-  raf = requestAnimationFrame(frame);
-  shipReady.then(
-    () => !dead && onReady && onReady(),
-    () => !dead && onReady && onReady()
-  );
+  opening.then(() => {
+    if (dead) return;
+    timeline.snap();
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+    performance.mark("stage-open");
+    if (onReady) onReady();
+  });
 
   // which certificate is under the pointer, if any
   const ray = new THREE.Raycaster();
@@ -405,7 +441,8 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
       canvas.removeEventListener("webglcontextlost", lost);
       script.dispose();
       if (stage.ship) stage.ship.dispose();
-      ["flight", "orbit", "worlds", "screens", "hole", "props"].forEach((n) => stage[n] && stage[n].dispose());
+      (stage.half || []).forEach(([, act]) => act.dispose && act.dispose());
+      if (stage.props) stage.props.dispose();
       world.dispose();
       sky.dispose();
       post.dispose();

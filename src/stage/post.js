@@ -306,6 +306,13 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
     }
   }
 
+  // the programs of every pass, ahead of the first frame that needs them
+  function build() {
+    const all = new THREE.Group();
+    [down, up, grade, smooth].forEach((m) => m && all.add(new THREE.Mesh(tri.geometry, m)));
+    return renderer.compileAsync(all, cam);
+  }
+
   function render(world, camera) {
     renderer.setRenderTarget(target);
     renderer.clear();
@@ -335,6 +342,7 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
     uniforms: u,
     target,
     setSize,
+    build,
     render,
     dispose() {
       target.dispose();

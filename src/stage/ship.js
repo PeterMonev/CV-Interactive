@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { surface, glow } from "./surfaces.js";
 import { NOISE3 } from "./planet.js";
+import { ONE } from "./bake.js";
 import { clamp, ramp } from "./timeline.js";
 
 // Nose towards -Z, one unit is a hundred millimetres of a ship that does not
@@ -74,7 +75,7 @@ const PLASMA_FRAG = /* glsl */ `
     float f = max(dot(normalize(vN), normalize(vV)), 0.0);
     float t = uTime;
     vec3 p = vP * 2.4;
-    vec3 w = vec3(fbm3(p + vec3(0.0, t * 0.35, 0.0), 3), fbm3(p + vec3(5.2, -t * 0.30, 1.3), 3), fbm3(p + vec3(1.7, 9.2, t * 0.42), 3)) - 0.5;
+    vec3 w = warp3(p, vec3(0.0, t * 0.35, 0.0), vec3(5.2, -t * 0.30, 1.3), vec3(1.7, 9.2, t * 0.42), 3) - 0.5;
     float r = ridge3(p * 1.15 + w * 2.6 + vec3(0.0, 0.0, t * 0.22), 5);
     float cell = fbm3(p * 2.1 + w * 3.4 - t * 0.28, 4);
     float arc = pow(smoothstep(0.62, 0.98, r), 2.0);
@@ -128,7 +129,7 @@ export function createShip(gltf, grain, time, { small }) {
     engine: glow(0x9beaff, 6, { time }),
     reactor: new THREE.ShaderMaterial({
       vertexShader: PLASMA_VERT, fragmentShader: PLASMA_FRAG,
-      uniforms: { uTime: time, uGain: { value: 1 } },
+      uniforms: { uOne: ONE, uTime: time, uGain: { value: 1 } },
     }),
   };
 

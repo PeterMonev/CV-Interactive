@@ -317,13 +317,14 @@
   flex-direction: column;
   justify-content: center;
   padding-top: 24px;
-  padding-bottom: 96px;
+  padding-bottom: min(96px, 10svh);
 }
 .hero-copy {
   width: min(660px, 54%);
 }
+/* by the height as well: on a short laptop the buttons have to stay in view */
 .hero .h1 {
-  font-size: clamp(38px, 5.3vw, 74px);
+  font-size: clamp(28px, min(5.3vw, 8.4svh), 74px);
   line-height: 1.02;
   letter-spacing: -0.036em;
 }
@@ -571,7 +572,12 @@
 
 /* --- phones and tablets ------------------------------------------------------ */
 
-@media (max-width: 900px), (max-aspect-ratio: 85/100) {
+/* The scene changes its framing at the same ratio, in script.js. A phone on
+   its side is a small wide screen and keeps the wide layout. */
+@media (max-aspect-ratio: 85/100) {
+  .hero .h1 {
+    font-size: clamp(34px, 9.4vw, 60px);
+  }
   .title-card {
     min-height: 66svh;
     justify-content: flex-end;
@@ -698,6 +704,82 @@
   }
   .contact .contact-grid > :first-child {
     grid-column: auto;
+  }
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 85/100) {
+  .section.hero {
+    padding-top: 6px;
+    padding-bottom: 18px;
+  }
+  .hero .eyebrow {
+    margin-bottom: 10px;
+  }
+  .hero .h1 {
+    margin-bottom: 10px;
+  }
+  .hero .hero-sub {
+    margin-bottom: 14px;
+    max-width: 52ch;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .hero .hero-actions .btn {
+    padding: 10px 16px;
+  }
+  .scroll-cue {
+    display: none;
+  }
+  .act-in {
+    padding: 64px 6vw 22px;
+  }
+  .act-title,
+  .title-card .h2 {
+    font-size: clamp(28px, 9svh, 42px);
+    margin-bottom: 8px;
+  }
+  .act-title-sm {
+    font-size: 26px;
+  }
+  .act-no {
+    margin-bottom: 6px;
+  }
+  .act-text,
+  .act-beam .act-text {
+    margin-bottom: 12px;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .act .chip {
+    font-size: var(--text-2xs);
+    padding: 4px 9px;
+  }
+  .act-beam .btn {
+    margin-top: 12px;
+    padding: 9px 14px;
+  }
+  .rail {
+    bottom: 18px;
+  }
+  .rail-stop span {
+    display: none;
+  }
+  .cert-hud {
+    padding: 14px 16px 12px;
+  }
+  .ticks,
+  .cert-all {
+    margin-top: 12px;
+  }
+  .side {
+    width: 52%;
+  }
+  .term-dock {
+    width: 52%;
+  }
+  .act-term .term-body {
+    min-height: 0;
+    max-height: 46svh;
   }
 }
 

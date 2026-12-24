@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { SCREENS, SCREEN_AHEAD, screenStop } from "../route.js";
 import { onStageCopy } from "../copy.js";
 import { ramp, clamp } from "../timeline.js";
+import { picture } from "../picture.js";
 
 // Projects, beamed. Every screen is a few thousand tiles of a real screenshot:
 // they fly in from behind the camera, lock into a picture, and come apart again
@@ -90,23 +91,6 @@ export function createScreens(stage, props) {
   blank.needsUpdate = true;
   let shots = [];
 
-  // Decoded away from the main thread where the browser can do that. A
-  // screenshot is a couple of megabytes of pixels by the time it is a texture.
-  async function picture(url) {
-    let t;
-    try {
-      const file = await (await fetch(url)).blob();
-      t = new THREE.Texture(await createImageBitmap(file, { imageOrientation: "flipY", premultiplyAlpha: "none" }));
-      t.flipY = false;
-    } catch (err) {
-      t = await new THREE.TextureLoader().loadAsync(url);
-    }
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    t.needsUpdate = true;
-    return t;
-  }
-
   const screens = Array.from({ length: SCREENS }, (_, i) => {
     const g = new THREE.Group();
     const tone = new THREE.Color(TONES[i]);
@@ -169,7 +153,8 @@ export function createScreens(stage, props) {
           const url = shots[i] && shots[i][n];
           if (!url) continue;
           try {
-            const t = await picture(url);
+            const t = await picture(url, THREE.SRGBColorSpace);
+            t.anisotropy = 8;
             if (over()) return t.dispose();
             renderer.initTexture(t);
             hang(screens[i], n, t);
