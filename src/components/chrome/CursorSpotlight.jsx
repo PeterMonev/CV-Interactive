@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { prefersReducedMotion } from "../../utils/motion.js";
 import { aimAt, stepAccent } from "../../utils/cursorAccent.js";
+import { getStageApi, stageAlive } from "../../stage/copy.js";
 
 // A trail of light dragged along behind the pointer.
 //
@@ -15,6 +16,10 @@ import { aimAt, stepAccent } from "../../utils/cursorAccent.js";
 // buffer, and each light is placed at a fixed number of frames into the past.
 // The tail is then the path the pointer actually took, curves and all, and it
 // retracts in exactly as many frames as it is deep however long it looks.
+//
+// Where there is a scene behind the page the lights are handed to it and drawn
+// there, on the gas and on the ship. The elements below are for when there is
+// not: a wash this thin over a picture that bright cannot be seen at all.
 
 const TRAIL = 14;
 // frames between one light and the next. This is the whole length control:
@@ -45,7 +50,14 @@ export function CursorSpotlight() {
     let pointerX = 0;
     let pointerY = 0;
     let placed = false;
+    let lent = false;
     let raf = null;
+    const points = new Float32Array(TRAIL * 2);
+
+    const show = (on) =>
+      nodes.forEach((n, i) => {
+        n.style.opacity = on ? String(fade[i]) : "0";
+      });
 
     const handle = (e) => {
       pointerX = e.clientX;
@@ -58,26 +70,34 @@ export function CursorSpotlight() {
           hist[i * 2] = pointerX;
           hist[i * 2 + 1] = pointerY;
         }
-        nodes.forEach((n, i) => {
-          n.style.opacity = String(fade[i]);
-        });
+        if (!lent) show(true);
         placed = true;
       }
     };
 
     const tick = () => {
-      stepAccent();
+      const rgb = stepAccent();
       head = (head + 1) % DEPTH;
       hist[head * 2] = pointerX;
       hist[head * 2 + 1] = pointerY;
 
+      const stage = stageAlive() ? getStageApi() : null;
+      if (placed && lent !== !!stage) {
+        lent = !!stage;
+        show(!lent);
+      }
+
       for (let i = 0; i < TRAIL; i++) {
         // i * STEP is always below DEPTH, so one wrap is enough to stay positive
         const at = (head - i * STEP + DEPTH) % DEPTH;
+        points[i * 2] = hist[at * 2];
+        points[i * 2 + 1] = hist[at * 2 + 1];
+        if (lent) continue;
         const r = sizes[i] / 2;
         nodes[i].style.transform =
-          `translate(${hist[at * 2] - r}px, ${hist[at * 2 + 1] - r}px)`;
+          `translate(${points[i * 2] - r}px, ${points[i * 2 + 1] - r}px)`;
       }
+      if (lent && stage) stage.torch(points, rgb);
       raf = requestAnimationFrame(tick);
     };
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Database } from "lucide-react";
 import { Reveal } from "../ui/Reveal.jsx";
+import { Fly } from "../ui/Fly.jsx";
 import { ScrambleHeading } from "../ui/ScrambleHeading.jsx";
 import { ProjectFlipCard } from "./ProjectFlipCard.jsx";
 import { CaseStudy } from "./CaseStudy.jsx";
@@ -17,7 +18,8 @@ export function Projects() {
   const filteredProjects = PROJECTS.filter(activeFilter.test);
 
   return (
-    <section id="projects" className="section">
+    <section id="projects" className="zone">
+      <div data-track="projects" className="section">
       <Reveal variant="wipe">
         <p className="section-eyebrow">
           <Database size={14} /> {t("projects.eyebrow")}
@@ -25,9 +27,9 @@ export function Projects() {
         <ScrambleHeading text={t("projects.heading")} className="h2" />
       </Reveal>
 
-      <Reveal delay={60}>
+      <Fly>
         <GitHubActivity />
-      </Reveal>
+      </Fly>
 
       <div className="filter-row">
         {FILTERS.map((f) => (
@@ -45,17 +47,18 @@ export function Projects() {
 
       <div className="flip-grid" key={projectFilter}>
         {filteredProjects.map((p, i) => (
-          <Reveal delay={i * 90} key={p.name} className="">
+          <Fly lag={i * 0.05} side={i - (filteredProjects.length - 1) / 2 < 0 ? -1 : 1} key={p.name}>
             <ProjectFlipCard project={p} index={i} />
-          </Reveal>
+          </Fly>
         ))}
       </div>
 
-      {CASE_STUDIES.map((study, i) => (
-        <Reveal delay={120 + i * 60} key={study.project}>
+      {CASE_STUDIES.map((study) => (
+        <Fly key={study.project}>
           <CaseStudy study={study} />
-        </Reveal>
+        </Fly>
       ))}
+      </div>
     </section>
   );
 }

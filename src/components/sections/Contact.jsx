@@ -1,19 +1,17 @@
 import { useState, useCallback } from "react";
 import { Mail, Linkedin, Github, MapPin, Music2 } from "lucide-react";
 import { Reveal } from "../ui/Reveal.jsx";
+import { Fly } from "../ui/Fly.jsx";
 import { ScrambleHeading } from "../ui/ScrambleHeading.jsx";
 import { Equalizer } from "../ui/Equalizer.jsx";
-import { ContactOrb3D } from "../ui/lazy3d.js";
 import { ContactCopyCard } from "./ContactCopyCard.jsx";
 import { PhoneRevealCard } from "./PhoneRevealCard.jsx";
 import { ContactForm } from "./ContactForm.jsx";
 import { useLang } from "../../i18n/index.jsx";
-import { useParallax } from "../../hooks/useScrollFx.js";
 
 export function Contact() {
   const [copied, setCopied] = useState(null);
   const { t } = useLang();
-  const orbRef = useParallax({ from: 60, to: -60 });
 
   const copyToClipboard = useCallback((text, field) => {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -24,10 +22,8 @@ export function Contact() {
   }, []);
 
   return (
-    <section id="contact" className="section contact">
-      <div ref={orbRef} className="fx-layer contact-fx">
-        <ContactOrb3D />
-      </div>
+    <section id="contact" className="zone">
+      <div data-track="contact" className="section contact">
       <div className="contact-fg">
         <Equalizer bars={40} className="eq-divider" />
         <Reveal variant="wipe">
@@ -38,7 +34,7 @@ export function Contact() {
           <p className="lead">{t("contact.lead")}</p>
         </Reveal>
 
-        <Reveal delay={100}>
+        <Fly stay side={-1}>
           <div className="contact-grid">
             <ContactCopyCard
               icon={<Mail size={18} />}
@@ -85,11 +81,12 @@ export function Contact() {
               </div>
             </div>
           </div>
-        </Reveal>
+        </Fly>
 
-        <Reveal delay={160}>
+        <Fly stay side={-1}>
           <ContactForm />
-        </Reveal>
+        </Fly>
+      </div>
       </div>
     </section>
   );

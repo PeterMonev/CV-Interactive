@@ -118,7 +118,7 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
         const target = rest.join("-");
         const link = NAV_LINKS.find((l) => l.id === target);
         if (link && scrollTo) {
-          printLines([`jumping to ${link.label.toLowerCase()}...`]);
+          printLines([`jumping to ${link.id}...`]);
           setTimeout(() => scrollTo(link.id), 300);
         } else {
           printLines([

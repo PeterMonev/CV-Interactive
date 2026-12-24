@@ -8,16 +8,15 @@ import {
 import { Analytics } from "@vercel/analytics/react";
 import { LanguageProvider, useLang } from "./i18n/index.jsx";
 import "./styles/global.css";
+import "./styles/stage.css";
 
 import { prefersReducedMotion } from "./utils/motion.js";
 import { NAV_LINKS } from "./data/nav.js";
 
+import { Stage } from "./stage/Stage.jsx";
+import { useStill } from "./stage/mode.js";
 import { BootLoader } from "./components/chrome/BootLoader.jsx";
-import {
-  ScrollStarfield,
-  Cursor3D,
-  ScrollToTopButton,
-} from "./components/ui/lazy3d.js";
+import { Cursor3D, ScrollToTopButton } from "./components/ui/lazy3d.js";
 import { CursorSpotlight } from "./components/chrome/CursorSpotlight.jsx";
 import { Nav } from "./components/chrome/Nav.jsx";
 import { CommandPalette } from "./components/chrome/CommandPalette.jsx";
@@ -44,6 +43,7 @@ export default function App() {
 
 function AppShell() {
   const { t } = useLang();
+  const still = useStill();
   const [booted, setBooted] = useState(() => prefersReducedMotion());
   const [active, setActive] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -114,7 +114,7 @@ function AppShell() {
   }, []);
 
   return (
-    <div className="cv-root">
+    <div className={`cv-root ${booted ? "is-live" : ""} ${still ? "is-still" : ""}`}>
       {/* First stop in the tab order, and the only one a mouse never sees.
           The target takes tabindex -1 so focus actually moves with the
           scroll: without it the browser scrolls and leaves focus at the top,
@@ -145,10 +145,7 @@ function AppShell() {
         style={{ width: `${progress}%` }}
       />
 
-      <ScrollStarfield />
-      <div className="orb orb-a" aria-hidden="true" />
-      <div className="orb orb-b" aria-hidden="true" />
-      <div className="grain" aria-hidden="true" />
+      <Stage play={booted} />
       <CursorSpotlight />
       <Cursor3D />
       <ScrollToTopButton />

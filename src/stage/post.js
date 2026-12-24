@@ -1,0 +1,352 @@
+import * as THREE from "three";
+
+// Everything between the scene and the screen.
+//
+// The scene is drawn once into a multisampled half-float target, so a light can
+// be forty times brighter than white and still mean something. The glow is that
+// same picture shrunk six times and added back on the way up. There is no
+// threshold to tune: bright things glow because they are bright, and a
+// photograph on a screen in the scene does not, because it is not.
+
+const VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const DOWN = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap;
+  uniform vec2 uTexel;
+  uniform float uFirst;
+  vec3 s(vec2 o) { return min(texture2D(tMap, vUv + o * uTexel).rgb, vec3(64.0)); }
+  float w(vec3 c) { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
+  void main() {
+    vec3 a = s(vec2(-2, 2)), b = s(vec2(0, 2)), c = s(vec2(2, 2));
+    vec3 d = s(vec2(-2, 0)), e = s(vec2(0, 0)), f = s(vec2(2, 0));
+    vec3 g = s(vec2(-2, -2)), h = s(vec2(0, -2)), i = s(vec2(2, -2));
+    vec3 j = s(vec2(-1, 1)), k = s(vec2(1, 1)), l = s(vec2(-1, -1)), m = s(vec2(1, -1));
+    vec3 q0 = (a + b + d + e) * 0.25, q1 = (b + c + e + f) * 0.25;
+    vec3 q2 = (d + e + g + h) * 0.25, q3 = (e + f + h + i) * 0.25, q4 = (j + k + l + m) * 0.25;
+    if (uFirst > 0.5) {
+      // one bright pixel must not become a flickering ball of light
+      float w0 = w(q0) * 0.125, w1 = w(q1) * 0.125, w2 = w(q2) * 0.125, w3 = w(q3) * 0.125, w4 = w(q4) * 0.5;
+      gl_FragColor = vec4((q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3 + q4 * w4) / (w0 + w1 + w2 + w3 + w4), 1.0);
+    } else {
+      gl_FragColor = vec4((q0 + q1 + q2 + q3) * 0.125 + q4 * 0.5, 1.0);
+    }
+  }
+`;
+
+const UP = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap;
+  uniform vec2 uTexel;
+  uniform float uGain;
+  void main() {
+    vec3 s = texture2D(tMap, vUv).rgb * 4.0;
+    s += (texture2D(tMap, vUv + vec2(uTexel.x, 0.0)).rgb + texture2D(tMap, vUv - vec2(uTexel.x, 0.0)).rgb
+        + texture2D(tMap, vUv + vec2(0.0, uTexel.y)).rgb + texture2D(tMap, vUv - vec2(0.0, uTexel.y)).rgb) * 2.0;
+    s += texture2D(tMap, vUv + uTexel).rgb + texture2D(tMap, vUv - uTexel).rgb
+       + texture2D(tMap, vUv + vec2(uTexel.x, -uTexel.y)).rgb + texture2D(tMap, vUv + vec2(-uTexel.x, uTexel.y)).rgb;
+    gl_FragColor = vec4(s / 16.0 * uGain, 1.0);
+  }
+`;
+
+const GRADE = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tScene, tBloom;
+  uniform vec2 uSize;
+  uniform float uBloom, uExposure, uTime, uSpeed, uFade, uVignette, uRim;
+  uniform vec4 uScrim;      // direction xy, start, end
+  uniform float uScrimAmount;
+  uniform vec3 uSun;        // screen xy, strength
+  uniform vec3 uSunTint, uFlashTint;
+  uniform vec3 uBurst;      // screen xy, age 0..1; nothing when it is 0
+  uniform vec2 uTrail[14];  // where the pointer has been, newest first
+  uniform vec3 uTrailTint;
+  uniform float uTrailOn, uTrailPx;
+
+  // Khronos neutral: leaves everything below three quarters alone, so a brand
+  // colour in the scene is the same colour it is in the stylesheet.
+  vec3 neutral(vec3 c) {
+    const float start = 0.8 - 0.04, desat = 0.15;
+    float x = min(c.r, min(c.g, c.b));
+    float off = x < 0.08 ? x - 6.25 * x * x : 0.04;
+    c -= off;
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak < start) return c;
+    float d = 1.0 - start;
+    float np = 1.0 - d * d / (peak + d - start);
+    c *= np / peak;
+    float g = 1.0 - 1.0 / (desat * (peak - np) + 1.0);
+    return mix(c, vec3(np), g);
+  }
+  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+
+  void main() {
+    vec2 at = vUv;
+    vec2 asp = vec2(uSize.x / uSize.y, 1.0);
+    // a wave going out through space, and the picture bending as it passes
+    float wave = 0.0;
+    if (uBurst.z > 0.0) {
+      vec2 d = (vUv - uBurst.xy) * asp;
+      float r = length(d) + 1e-4;
+      float front = pow(uBurst.z, 0.72) * 2.1;
+      float w = 0.018 + 0.085 * uBurst.z;
+      wave = exp(-pow((r - front) / w, 2.0)) * pow(1.0 - uBurst.z, 1.6);
+      at -= d / r / asp * wave * 0.055 * sign(r - front + w * 0.4);
+    }
+    vec2 c = at - 0.5;
+    float r2 = dot(c, c);
+    vec3 col;
+    if (uSpeed > 0.004) {
+      // the frame smears outwards when the ship really moves
+      col = vec3(0.0);
+      float j = hash(gl_FragCoord.xy + uTime) * 0.5;
+      float amt = uSpeed * 0.16 * smoothstep(0.02, 0.42, r2);
+      for (int i = 0; i < 7; i++) {
+        float k = 1.0 - amt * (float(i) + j) / 7.0;
+        col += vec3(
+          texture2D(tScene, 0.5 + c * (k + amt * 0.10)).r,
+          texture2D(tScene, 0.5 + c * k).g,
+          texture2D(tScene, 0.5 + c * (k - amt * 0.10)).b);
+      }
+      col /= 7.0;
+    } else {
+      float ca = 0.0016 * r2 * 4.0;
+      col = vec3(texture2D(tScene, at + c * ca).r, texture2D(tScene, at).g, texture2D(tScene, at - c * ca).b);
+    }
+    // each level was added to the one above it; this is what they add up to
+    vec3 glow = texture2D(tBloom, vUv).rgb * GLOW_NORM;
+    col = mix(col, glow, uBloom);
+
+    if (uSun.z > 0.001) {
+      vec2 d = (vUv - uSun.xy) * asp;
+      float r = length(d);
+      vec3 f = uSunTint * (0.05 / (r * r * 34.0 + 0.05)) * 0.13;
+      f += uSunTint * exp(-abs(d.y) * 260.0) * exp(-abs(d.x) * 3.6) * 0.95;
+      f += vec3(0.30, 0.50, 1.0) * exp(-abs(d.y) * 60.0) * exp(-abs(d.x) * 2.6) * 0.12;
+      vec2 axis = 0.5 - uSun.xy;
+      vec3 ghosts = vec3(0.0);
+      for (int i = 0; i < 4; i++) {
+        float k = float(i);
+        vec2 p = uSun.xy + axis * (0.62 + k * 0.46);
+        float g = length((vUv - p) * asp);
+        float s = 0.030 + 0.034 * fract(k * 1.7);
+        float disc = smoothstep(s, s * 0.82, g) * (0.35 + 0.65 * smoothstep(s * 0.35, s, g));
+        ghosts += disc * mix(vec3(0.10, 0.75, 1.0), vec3(1.0, 0.16, 0.72), fract(k * 0.61)) * 0.010;
+      }
+      col += (f + ghosts) * uSun.z;
+    }
+
+    // darken the side the words are on
+    float s = smoothstep(uScrim.z, uScrim.w, dot(vUv, uScrim.xy));
+    col *= 1.0 - uScrimAmount * (1.0 - s);
+
+    col *= 1.0 - uVignette * smoothstep(0.10, 0.62, r2);
+
+    // The light the pointer drags behind it. It is a torch and not a sticker:
+    // most of it is what the gas and the ship send back.
+    if (uTrailOn > 0.0) {
+      float g = 0.0;
+      for (int i = 0; i < 14; i++) {
+        float k = float(i);
+        vec2 d = (vUv - uTrail[i]) * asp;
+        float R = (210.0 - 11.5 * k) * uTrailPx;
+        g += (1.0 - k / 14.0) * exp(-dot(d, d) / (R * R) * 3.4);
+      }
+      g = (1.0 - exp(-g * 0.6)) * uTrailOn;
+      col += uTrailTint * g * (0.085 + 2.0 * min(dot(col, vec3(0.35, 0.45, 0.20)), 0.35));
+    }
+
+    // the edge of a gate going past on every side
+    col += uFlashTint * uRim * (0.012 + 1.05 * smoothstep(0.12, 0.52, r2));
+    if (uBurst.z > 0.0) {
+      float r = length((vUv - uBurst.xy) * asp);
+      col += uFlashTint * wave * 0.9;
+      col += mix(uFlashTint, vec3(1.0), 0.4) * exp(-r * r * mix(90.0, 14.0, uBurst.z)) * pow(1.0 - uBurst.z, 5.0) * 2.4;
+    }
+    col = neutral(max(col * uExposure * uFade, 0.0));
+    col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), col));
+    // two dice, one level either way: gradients this dark band without it
+    float n = hash(gl_FragCoord.xy + fract(uTime) * 61.0) + hash(gl_FragCoord.xy * 1.7 + fract(uTime) * 113.0) - 1.0;
+    col += n * (1.35 / 255.0);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+// Multisampling averages before the exposure is applied, so the edge of a lamp
+// comes out as a staircase anyway. This looks along what is left of each step
+// and slides it over; everything that is not an edge goes through untouched.
+const EDGES = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap;
+  uniform vec2 uTexel;
+  float L(vec2 o) { return sqrt(dot(textureLod(tMap, vUv + o * uTexel, 0.0).rgb, vec3(0.299, 0.587, 0.114))); }
+  float A(vec2 p) { return sqrt(dot(textureLod(tMap, p, 0.0).rgb, vec3(0.299, 0.587, 0.114))); }
+  void main() {
+    vec4 here = textureLod(tMap, vUv, 0.0);
+    float c = sqrt(dot(here.rgb, vec3(0.299, 0.587, 0.114)));
+    float d = L(vec2(0, -1)), u = L(vec2(0, 1)), l = L(vec2(-1, 0)), r = L(vec2(1, 0));
+    float hi = max(c, max(max(d, u), max(l, r))), lo = min(c, min(min(d, u), min(l, r))), range = hi - lo;
+    if (range < max(0.045, hi * 0.125)) { gl_FragColor = here; return; }
+    float dl = L(vec2(-1, -1)), ur = L(vec2(1, 1)), ul = L(vec2(-1, 1)), dr = L(vec2(1, -1));
+    float du = d + u, lr = l + r, lc = dl + ul, dc = dl + dr, rc = dr + ur, uc = ur + ul;
+    float eh = abs(-2.0 * l + lc) + abs(-2.0 * c + du) * 2.0 + abs(-2.0 * r + rc);
+    float ev = abs(-2.0 * u + uc) + abs(-2.0 * c + lr) * 2.0 + abs(-2.0 * d + dc);
+    bool flat_ = eh >= ev;
+    float a = flat_ ? d : l, b = flat_ ? u : r;
+    float ga = a - c, gb = b - c;
+    bool first = abs(ga) >= abs(gb);
+    float grad = 0.25 * max(abs(ga), abs(gb));
+    float stepLen = flat_ ? uTexel.y : uTexel.x;
+    float mean;
+    if (first) { stepLen = -stepLen; mean = 0.5 * (a + c); } else mean = 0.5 * (b + c);
+    vec2 at = vUv;
+    if (flat_) at.y += stepLen * 0.5; else at.x += stepLen * 0.5;
+    vec2 off = flat_ ? vec2(uTexel.x, 0.0) : vec2(0.0, uTexel.y);
+    vec2 p1 = at - off, p2 = at + off;
+    float e1 = A(p1) - mean, e2 = A(p2) - mean;
+    bool r1 = abs(e1) >= grad, r2 = abs(e2) >= grad;
+    float q = 1.0;
+    for (int i = 0; i < 9; i++) {
+      if (r1 && r2) break;
+      q = i < 3 ? 1.0 : (i < 6 ? 2.0 : 4.0);
+      if (!r1) { p1 -= off * q; e1 = A(p1) - mean; r1 = abs(e1) >= grad; }
+      if (!r2) { p2 += off * q; e2 = A(p2) - mean; r2 = abs(e2) >= grad; }
+    }
+    float d1 = flat_ ? vUv.x - p1.x : vUv.y - p1.y, d2 = flat_ ? p2.x - vUv.x : p2.y - vUv.y;
+    float shift = 0.5 - min(d1, d2) / (d1 + d2);
+    if (((d1 < d2 ? e1 : e2) < 0.0) == (c < mean)) shift = 0.0;
+    float s = clamp(abs((2.0 * (du + lr) + lc + rc) / 12.0 - c) / range, 0.0, 1.0);
+    s = (3.0 - 2.0 * s) * s * s;
+    shift = max(shift, s * s * 0.70);
+    vec2 to = vUv;
+    if (flat_) to.y += shift * stepLen; else to.x += shift * stepLen;
+    gl_FragColor = textureLod(tMap, to, 0.0);
+  }
+`;
+
+export function createPost(renderer, { samples = 4, levels = 6, edges = true } = {}) {
+  const scene = new THREE.Scene();
+  const cam = new THREE.Camera();
+  const tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  tri.frustumCulled = false;
+  scene.add(tri);
+
+  const target = new THREE.WebGLRenderTarget(4, 4, {
+    type: THREE.HalfFloatType,
+    samples,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+  const mips = Array.from(
+    { length: levels },
+    () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })
+  );
+
+  const plain = edges ? new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }) : null;
+
+  const make = (fragmentShader, uniforms, extra = {}) =>
+    new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...extra });
+  const down = make(DOWN, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+  const up = make(
+    UP,
+    { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 1 } },
+    { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true }
+  );
+  const u = {
+    tScene: { value: target.texture },
+    tBloom: { value: mips[0].texture },
+    uSize: { value: new THREE.Vector2(1, 1) },
+    uBloom: { value: 0.16 },
+    uExposure: { value: 1 },
+    uTime: { value: 0 },
+    uSpeed: { value: 0 },
+    uFade: { value: 1 },
+    uVignette: { value: 0.55 },
+    uBurst: { value: new THREE.Vector3() },
+    uTrail: { value: Array.from({ length: 14 }, () => new THREE.Vector2(-9, -9)) },
+    uTrailTint: { value: new THREE.Color(0, 0.8, 1) },
+    uTrailOn: { value: 0 },
+    uTrailPx: { value: 1 / 900 },
+    uRim: { value: 0 },
+    uFlashTint: { value: new THREE.Color(1, 1, 1) },
+    uScrim: { value: new THREE.Vector4(1, 0, 0, 1) },
+    uScrimAmount: { value: 0 },
+    uSun: { value: new THREE.Vector3() },
+    uSunTint: { value: new THREE.Color(1, 0.86, 0.95) },
+  };
+  let sum = 0.62;
+  for (let i = levels - 2; i >= 0; i--) sum = 1 + sum * (i === levels - 2 ? 1 : 0.72);
+  const grade = make(GRADE.replace("GLOW_NORM", (1 / sum).toFixed(5)), u);
+
+  const smooth = edges ? make(EDGES, { tMap: { value: plain.texture }, uTexel: { value: new THREE.Vector2() } }) : null;
+
+  const draw = (material, to, clear = false) => {
+    tri.material = material;
+    renderer.setRenderTarget(to);
+    if (clear) renderer.clear();
+    renderer.render(scene, cam);
+  };
+
+  function setSize(w, h) {
+    target.setSize(w, h);
+    if (edges) {
+      plain.setSize(w, h);
+      smooth.uniforms.uTexel.value.set(1 / w, 1 / h);
+    }
+    u.uSize.value.set(w, h);
+    let a = w;
+    let b = h;
+    for (const m of mips) {
+      a = Math.max(2, a >> 1);
+      b = Math.max(2, b >> 1);
+      m.setSize(a, b);
+    }
+  }
+
+  function render(world, camera) {
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(world, camera);
+
+    let src = target;
+    mips.forEach((m, i) => {
+      down.uniforms.tMap.value = src.texture;
+      down.uniforms.uTexel.value.set(1 / src.width, 1 / src.height);
+      down.uniforms.uFirst.value = i === 0 ? 1 : 0;
+      draw(down, m);
+      src = m;
+    });
+    for (let i = mips.length - 1; i > 0; i--) {
+      const m = mips[i];
+      up.uniforms.tMap.value = m.texture;
+      up.uniforms.uTexel.value.set(1 / m.width, 1 / m.height);
+      up.uniforms.uGain.value = i === mips.length - 1 ? 0.62 : 0.72;
+      draw(up, mips[i - 1]);
+    }
+    if (!edges) return draw(grade, null);
+    draw(grade, plain);
+    draw(smooth, null);
+  }
+
+  return {
+    uniforms: u,
+    target,
+    setSize,
+    render,
+    dispose() {
+      target.dispose();
+      mips.forEach((m) => m.dispose());
+      down.dispose();
+      up.dispose();
+      grade.dispose();
+      if (edges) {
+        plain.dispose();
+        smooth.dispose();
+      }
+      tri.geometry.dispose();
+    },
+  };
+}

@@ -40,8 +40,8 @@ export const PROJECTS = [
     // not find it. The link goes to the repository rather than to the live
     // page, since the page is the one thing they are already looking at.
     description: {
-      en: "The page you are reading. Ten WebGL scenes that survive a lost GPU context, a working terminal, choreography driven by scroll position, and a bundle that keeps three.js out of the first paint.",
-      bg: "Страницата, която четеш. Десет WebGL сцени, които преживяват отнет графичен контекст, работещ терминал, хореография, вързана към скрола, и bundle, който държи three.js извън първото рисуване.",
+      en: "The page you are reading. One WebGL scene runs its whole length and the scroll flies it, it survives a lost GPU context, there is a working terminal, and three.js stays out of the first paint.",
+      bg: "Страницата, която четеш. Една WebGL сцена от началото до края, която скролът управлява и която преживява отнет графичен контекст, работещ терминал и three.js, който не бави първото зареждане.",
     },
     stack: ["React", "Three.js", "GSAP", "Vite"],
     live: "https://github.com/PeterMonev/CV-Interactive",
