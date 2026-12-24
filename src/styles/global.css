@@ -490,6 +490,8 @@
         font-family: inherit; font-size: var(--text-sm); resize: vertical;
         transition: border-color 0.25s ease, background 0.25s ease;
       }
+      /* a thumb on the corner of the box is scrolling the page, not resizing it */
+      @media (pointer: coarse) { .cform textarea { resize: none; } }
       .cform input:focus, .cform textarea:focus { outline: none; border-color: var(--cyan); background: rgba(0,229,255,0.05); }
       .cform .cform-invalid { border-color: #ff6b6b; }
       .cform-error { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-xs); color: #ff8585; margin-top: 6px; }

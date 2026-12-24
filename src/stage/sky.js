@@ -70,8 +70,11 @@ export const HEAVEN = /* glsl */ `
   // k is 1 for what is here and 0 for what is not yet
   vec3 arrive(vec3 c, vec3 seen, float k) {
     if (k >= 1.0) return c;
+    // before anything is thrown away: a pixel whose neighbours are gone no
+    // longer knows how sharp a picture it should be reading
+    vec3 behind = heaven(seen);
     if (k < 0.25 && hDice(gl_FragCoord.xy) > k * 4.0) discard; // the stars behind it go one by one
-    return mix(heaven(seen), c, k);
+    return mix(behind, c, k);
   }
 `;
 

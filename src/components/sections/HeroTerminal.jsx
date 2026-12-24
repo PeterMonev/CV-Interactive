@@ -6,6 +6,8 @@ import { CERT_DATA } from "../../data/certificates.js";
 import { EDUCATION } from "../../data/education.js";
 import { EXPERIENCE } from "../../data/experience.js";
 import { NAV_LINKS } from "../../data/nav.js";
+import { PAINT_TINS, choosePaint } from "../../data/paints.js";
+import { getStageApi } from "../../stage/copy.js";
 import { tx } from "../../i18n/index.jsx";
 import { whenSeen } from "../../utils/seen.js";
 
@@ -15,6 +17,7 @@ const en = (v) => tx(v, "en");
 // 'help' can never drift apart from what runCommand actually handles.
 const COMMANDS = [
   "about",
+  "boost",
   "certs",
   "clear",
   "contact",
@@ -25,12 +28,14 @@ const COMMANDS = [
   "grep",
   "help",
   "open",
+  "paint",
   "projects",
+  "roll",
   "skills",
   "whoami",
 ];
 
-// Four of the sixteen commands, offered as buttons under the prompt.
+// A few of the commands, offered as buttons under the prompt.
 //
 // The terminal was a hidden feature: a line of small grey text said "type
 // help" and everything else depended on the visitor guessing that a panel on
@@ -39,7 +44,7 @@ const COMMANDS = [
 //
 // These run the same runCommand the keyboard does, so there is no second path
 // to keep in step.
-const SUGGESTED = ["about", "projects", "skills", "contact"];
+const SUGGESTED = ["about", "projects", "skills", "contact", "roll", "boost"];
 
 export function HeroTerminal({ onHireMe, scrollTo }) {
   const total = useMemo(
@@ -99,8 +104,27 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
           "about · whoami · experience · education · skills · certs",
           "projects · contact · cv",
           "open <project> · goto <section> · grep <term> · clear",
+          "and the ship out there: roll · boost · paint <colour>",
           "tab completes, up/down recalls history",
         ]);
+        return;
+      }
+      if (word === "roll" || word === "boost") {
+        const ship = getStageApi()?.ship;
+        if (ship) ship[word]();
+        printLines([ship ? { roll: "rolling...", boost: "more power..." }[word] : "the ship is not here: this browser draws no 3D"]);
+        return;
+      }
+      if (word === "paint") {
+        const names = PAINT_TINS.map((p) => p.id);
+        const pick = names.find((n) => n === rest[0]);
+        if (!pick) {
+          printLines([`usage: paint <colour>. try: ${names.join(", ")}`]);
+          return;
+        }
+        choosePaint(pick);
+        getStageApi()?.ship?.paint(pick);
+        printLines([`the ship is ${pick} now. it will still be when you come back`]);
         return;
       }
       if (word === "cv") {
@@ -255,6 +279,8 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
         pool = PROJECTS.map((pr) => pr.name);
       } else if (word.toLowerCase() === "goto") {
         pool = NAV_LINKS.map((l) => l.id);
+      } else if (word.toLowerCase() === "paint") {
+        pool = PAINT_TINS.map((p) => p.id);
       }
       if (!pool) return value;
       const hits = pool.filter((n) => n.toLowerCase().startsWith(stem));

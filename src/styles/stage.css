@@ -396,6 +396,131 @@
   100% { transform: translateY(8px); opacity: 0; }
 }
 
+/* the ship, for whoever wants to take hold of it, and five tins of paint */
+.garage {
+  position: absolute;
+  inset: -76px 0 auto;
+  height: 100svh;
+  z-index: 0;
+  pointer-events: none;
+}
+/* The words lie over the ship and let the hand through wherever there are none. */
+.zone > .section.hero {
+  z-index: 1;
+  pointer-events: none;
+}
+.hero-copy > * {
+  pointer-events: auto;
+}
+.garage.is-gone,
+.cv-root:not(.is-live) .garage {
+  visibility: hidden;
+}
+.is-live .garage-bar {
+  animation: garageIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 1.7s both;
+}
+@keyframes garageIn {
+  from { opacity: 0; transform: translateY(18px); }
+}
+.garage-grip {
+  position: absolute;
+  left: 50%;
+  right: 0;
+  top: 14%;
+  bottom: 27%;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 28px;
+}
+.garage-grip.is-held {
+  cursor: grabbing;
+}
+.garage-grip:focus {
+  outline: none;
+}
+.garage-grip:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -8px;
+}
+.garage-bar {
+  position: absolute;
+  right: 6vw;
+  bottom: 26px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 5px 7px 5px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: var(--ink);
+  pointer-events: auto;
+}
+.garage-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: var(--text-xs);
+  color: #d9dff1;
+  white-space: nowrap;
+}
+.garage-note svg {
+  color: var(--cyan);
+}
+.garage-tins {
+  display: flex;
+}
+/* on a phone there is one row for this and another for what the thumb does next */
+@media (max-aspect-ratio: 85/100) {
+  .garage-grip {
+    left: 0;
+    top: 55%;
+    bottom: 16%;
+  }
+  .garage-bar {
+    right: auto;
+    left: 50%;
+    bottom: 58px;
+    gap: 10px;
+    padding: 3px 6px 3px 15px;
+    translate: -50% 0;
+  }
+  .garage-note {
+    gap: 7px;
+  }
+}
+/* the tin is small, what a finger has to hit is not */
+.tin {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.tin span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.95) 0 6%, transparent 22%),
+    linear-gradient(140deg, var(--a), var(--b) 52%, var(--c));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.4), box-shadow 0.3s ease;
+}
+.tin:hover span {
+  transform: scale(1.16);
+}
+.tin[aria-checked="true"] span {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 2px #0a0c1a, 0 0 0 4px #fff, 0 0 18px var(--b);
+}
+
 .term-dock {
   align-self: flex-end;
   width: min(600px, 47%);
@@ -669,6 +794,11 @@
     line-height: 1.55;
     margin-bottom: 16px;
   }
+  /* everything the terminal has typed has to fit in it, buttons and all */
+  .act-term .term-body {
+    padding: 15px 20px 16px;
+    line-height: 1.6;
+  }
   .act-beam .act-text {
     font-size: var(--text-sm);
     line-height: 1.5;
@@ -877,6 +1007,7 @@
   transform: none;
   pointer-events: auto;
 }
+.is-still .garage,
 .is-still .rail,
 .is-still .tags,
 .is-still .run,

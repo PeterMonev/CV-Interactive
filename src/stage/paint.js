@@ -14,13 +14,15 @@ import { heaven, HEAVEN } from "./sky.js";
 // hot it gets).
 
 // base, what it turns into at a flat angle, then how rough, how metallic, how
-// much flake and how far it turns
+// much flake and how far it turns. No two are photographed under the same lamps:
+// room is the one on the left and the one on the right, trim the strip of light
+// along the edge of the hull.
 export const PAINTS = {
-  pearl: { hull: [0xa7aec6, 0xff8fd2, 0.34, 0.90, 0.5, 0.50], accent: [0xff0f86, 0x7a1cff, 0.32, 0.62, 0.8, 0.7], ink: [0x11131f, 0xff0f86] },
-  cyclamen: { hull: [0xd20a78, 0x4a1cff, 0.30, 0.82, 0.9, 0.75], accent: [0x0b0d18, 0x5a6cff, 0.30, 0.6, 0.6, 0.5], ink: [0xf4e9f4, 0x0b0d18] },
-  midnight: { hull: [0x0e1530, 0x1f7dff, 0.30, 0.72, 1.0, 0.65], accent: [0xff1f94, 0x8a2cff, 0.32, 0.6, 0.8, 0.7], ink: [0xd5def2, 0xff1f94] },
-  mercury: { hull: [0xe4e8f2, 0xa8dcff, 0.07, 1.0, 0.0, 0.35], accent: [0x00c2f0, 0x7a3cff, 0.2, 0.7, 0.4, 0.7], ink: [0x0b0d18, 0x0090c4] },
-  aurora: { hull: [0x0a7f86, 0x9a1cff, 0.28, 0.86, 0.9, 0.95], accent: [0x080a14, 0x32e0ff, 0.3, 0.6, 0.6, 0.6], ink: [0xe6fff6, 0x080a14] },
+  pearl: { hull: [0xa7aec6, 0xff8fd2, 0.34, 0.90, 0.5, 0.50], accent: [0xff0f86, 0x7a1cff, 0.32, 0.62, 0.8, 0.7], ink: [0x11131f, 0xff0f86], room: [0x00b4ff, 0xff1a90], trim: 0xff2496 },
+  cyclamen: { hull: [0xd20a78, 0x4a1cff, 0.30, 0.82, 0.9, 0.75], accent: [0x0b0d18, 0x5a6cff, 0.30, 0.6, 0.6, 0.5], ink: [0xf4e9f4, 0x0b0d18], room: [0x7a3cff, 0xff2aa0], trim: 0x5a5cff },
+  midnight: { hull: [0x0e1530, 0x1f7dff, 0.30, 0.72, 1.0, 0.65], accent: [0xff1f94, 0x8a2cff, 0.32, 0.6, 0.8, 0.7], ink: [0xd5def2, 0xff1f94], room: [0x00c8ff, 0x2a5cff], trim: 0x00a8ff },
+  mercury: { hull: [0xe4e8f2, 0xa8dcff, 0.07, 1.0, 0.0, 0.35], accent: [0x00c2f0, 0x7a3cff, 0.2, 0.7, 0.4, 0.7], ink: [0x0b0d18, 0x0090c4], room: [0x00d0ff, 0xb05cff], trim: 0x18c4ff },
+  aurora: { hull: [0x00a48c, 0x5a1cff, 0.28, 0.86, 0.9, 0.62], accent: [0x12e6b0, 0x5a3cff, 0.3, 0.6, 0.6, 0.5], ink: [0xe6fff6, 0x04241d], room: [0x20ffc4, 0x3c8cff], trim: 0x1cffb4 },
 };
 
 export const around = {
@@ -35,10 +37,12 @@ export const around = {
   aLamp: { value: new THREE.Vector4(0, 1, 0, 0) }, // the visitor's own lamp, and how bright
   aLampTint: { value: new THREE.Color(1, 1, 1) },
   aCam: { value: new THREE.Vector3() },
+  aLeft: { value: new THREE.Color(0, 0.62, 1) },
+  aRight: { value: new THREE.Color(1, 0.1, 0.52) },
 };
 
 export const MIRROR = /* glsl */ `
-  uniform vec4 aBall, aHoop, aLamp; uniform vec3 aBallTint, aBallRim, aBallSun, aHoopTint, aLampTint, aCam; uniform float aStudio, aSky;
+  uniform vec4 aBall, aHoop, aLamp; uniform vec3 aBallTint, aBallRim, aBallSun, aHoopTint, aLampTint, aCam, aLeft, aRight; uniform float aStudio, aSky;
   // a soft lamp of a given size, in the direction c
   float lampAt(vec3 r, vec3 c, vec3 u, vec3 v, vec2 size, vec2 soft) {
     float t = max(dot(r, c), 1e-3);
@@ -70,12 +74,12 @@ export const MIRROR = /* glsl */ `
     vec3 box = vec3(0.0);
     // A deck seen at a flat angle looks at what is behind it, so that is where the
     // big one hangs: brightest along its upper edge, gone before the horizon.
-    float bank = lampAt(r, vec3(-0.10, 0.52, -0.848), vec3(0.993, 0.0, -0.117), vec3(-0.061, 0.854, 0.516), vec2(1.15, 0.42), vec2(0.55, 0.42) + blur);
-    box += vec3(0.90, 0.93, 1.0) * 2.3 * bank * smoothstep(0.12, 0.80, r.y + 0.10);
+    float bank = lampAt(r, vec3(-0.10, 0.52, -0.848), vec3(0.993, 0.0, -0.117), vec3(-0.061, 0.854, 0.516), vec2(1.15, 0.20), vec2(0.55, 0.30) + blur * 0.6);
+    box += vec3(0.90, 0.93, 1.0) * 1.9 * bank;
     // one long tube from nose to tail, one low on each side, one behind the camera
     box += vec3(0.94, 0.97, 1.0) * 5.0 * lampAt(r, vec3(-0.55, 0.835, 0.0), vec3(0.835, 0.55, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.085, 1.9), vec2(0.45, 0.5) + blur);
-    box += vec3(0.0, 0.62, 1.0) * 3.0 * lampAt(r, vec3(-0.985, 0.17, 0.0), vec3(0.17, 0.985, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
-    box += vec3(1.0, 0.10, 0.52) * 3.0 * lampAt(r, vec3(0.99, 0.13, 0.0), vec3(0.13, 0.99, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
+    box += aLeft * 3.0 * lampAt(r, vec3(-0.985, 0.17, 0.0), vec3(0.17, 0.985, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
+    box += aRight * 3.0 * lampAt(r, vec3(0.99, 0.13, 0.0), vec3(0.13, 0.99, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
     box += vec3(1.0, 0.90, 0.96) * 2.6 * lampAt(r, vec3(0.0, 0.30, 0.954), vec3(1.0, 0.0, 0.0), vec3(0.0, 0.954, -0.30), vec2(0.70, 0.050), vec2(0.4, 0.6) + blur);
     c += box * aStudio * studio;
     if (aLamp.w > 0.0) {
@@ -83,6 +87,14 @@ export const MIRROR = /* glsl */ `
       c += aLampTint * aLamp.w * (exp((k - 1.0) * 260.0) * 2.2 + exp((k - 1.0) * 26.0) * 0.35);
     }
     return c;
+  }
+  // The same lamps as the pigment under the lacquer sees them: it is satin, so
+  // all it gets is where the light is coming from.
+  vec3 wash(vec3 r) {
+    float top = exp((dot(r, vec3(-0.42, 0.90, 0.10)) - 1.0) * 7.0);
+    float far = exp((dot(r, vec3(-0.16, 0.42, -0.893)) - 1.0) * 13.0);
+    float l = exp((dot(r, vec3(-0.94, 0.05, -0.33)) - 1.0) * 5.0), q = exp((dot(r, vec3(0.94, 0.05, -0.33)) - 1.0) * 5.0);
+    return (vec3(0.92, 0.95, 1.0) * (0.05 + top * 1.0 + far * 1.35) + aLeft * l * 1.2 + aRight * q * 1.2) * aStudio;
   }
 `;
 
@@ -144,7 +156,7 @@ export function lacquer(grain, options = {}) {
         ${HEAVEN}
         ${MIRROR}
         vec3 dice3(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
-        vec3 coatN; float mAO, coatBlur;`
+        vec3 coatN; float mAO, coatBlur, crease;`
       )
       .replace(
         "#include <color_fragment>",
@@ -207,7 +219,10 @@ export function lacquer(grain, options = {}) {
         vec3 hang = dice3(vec2(vMask.g * 911.0, 3.0)) - 0.5;
         vec3 off = hang * 0.010 + (g.rgb - 0.5) * 0.011 * uPeel;
         coatN = normalize(normal + (vEx * off.x + vEy * off.y + vEz * off.z));
-        coatBlur = 0.25;
+        // the rounded edge of a panel seen from afar is narrower than a pixel and
+        // holds the whole room: one lamp in it, or none, is a row of dots
+        crease = smoothstep(0.10, 0.80, length(fwidth(normal)));
+        coatBlur = 0.25 + crease;
         float facing = clamp(dot(coatN, look), 0.0, 1.0);
         diffuseColor.rgb *= 0.965 + 0.07 * vMask.g;
         #ifdef WEAVE
@@ -278,8 +293,18 @@ export function lacquer(grain, options = {}) {
           "clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );",
           `vec3 seenDir = normalize(vSeen);
           vec3 wn = normalize(transpose(mat3(viewMatrix)) * coatN);
-          clearcoatRadiance += mirror(reflect(seenDir, wn), aCam + vSeen, coatBlur, 1.0);`
+          clearcoatRadiance += mirror(reflect(seenDir, wn), aCam + vSeen, coatBlur, 1.0) * (1.0 - 0.85 * crease);
+          #ifdef REPAINT
+            // polished metal is a second mirror under the first
+            radiance = mix(clearcoatRadiance, radiance + wash(reflect(seenDir, normalize(transpose(mat3(viewMatrix)) * normal))), smoothstep(0.06, 0.28, roughnessFactor));
+          #endif`
         )
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+        outgoingLight *= mix(1.0, min(1.0, 0.26 / max(peak, 1e-4)), smoothstep(0.15, 0.75, crease));
+        #include <opaque_fragment>`
       )
       .replace(
         "#include <aomap_fragment>",
@@ -303,7 +328,7 @@ export function lacquer(grain, options = {}) {
 }
 
 // Drive it into the shop and out again on the other side in another colour.
-export function resprays(parts, wave) {
+export function resprays(parts, wave, trim) {
   let to = null;
   const put = (m, [color, flip, rough, metal, flakes, flop]) => {
     m.color.set(color);
@@ -323,11 +348,18 @@ export function resprays(parts, wave) {
   const FROM = -8;
   const TO = 6;
   wave.value = FROM;
+  const room = [new THREE.Color(), new THREE.Color()];
+  const lit = (p, k) => {
+    around.aLeft.value.lerp(room[0].set(p.room[0]), k);
+    around.aRight.value.lerp(room[1].set(p.room[1]), k);
+    trim.forEach((c) => c.lerp(room[0].set(p.trim), k));
+  };
   return {
     set(name) {
       const p = PAINTS[name];
       if (!p) return;
       for (const k in parts) put(parts[k], p[k]);
+      lit(p, 1);
       wave.value = FROM;
       to = null;
     },
@@ -342,7 +374,9 @@ export function resprays(parts, wave) {
     update(dt) {
       if (!to) return;
       wave.value += dt * 9;
+      lit(to, Math.min(1, dt * 3.4));
       if (wave.value < TO) return;
+      lit(to, 1);
       for (const k in parts) put(parts[k], to[k]);
       wave.value = FROM;
       to = null;

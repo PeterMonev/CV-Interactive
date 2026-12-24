@@ -31,7 +31,9 @@ export function ContactForm() {
   const [botField, setBotField] = useState("");
   const { t } = useLang();
   // The widget builds itself only once the form has been touched, and never
-  // blocks the send if it failed to load — see the hook for why.
+  // blocks the send if it failed to load — see the hook for why. A field that
+  // has the cursor or a real tap counts as touched; a finger that only lands
+  // here on its way down the page does not.
   const [begun, setBegun] = useState(false);
   const turnstile = useTurnstile(begun);
   const begin = () => setBegun(true);
@@ -143,7 +145,7 @@ export function ContactForm() {
   }
 
   return (
-    <form className="cform" onSubmit={handleSubmit} onFocus={begin} onPointerDown={begin} noValidate>
+    <form className="cform" onSubmit={handleSubmit} onFocus={begin} onClick={begin} noValidate>
       <p className="cform-head">{t("contact.form.head")}</p>
 
       <div className="cform-row">

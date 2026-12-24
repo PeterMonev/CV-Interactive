@@ -189,7 +189,7 @@ export function createShip(gltf, grain, time, { small, marks }) {
   };
 
   if (marks) M.ink = lacquer(grain, { wave, marks, roughness: 0.42, metalness: 0 });
-  const paint = resprays({ hull: M.hull, accent: M.accent, ...(marks ? { ink: M.ink } : {}) }, wave);
+  const paint = resprays({ hull: M.hull, accent: M.accent, ...(marks ? { ink: M.ink } : {}) }, wave, [M.ember, M.glowB].map((m) => m.uniforms.uColor.value));
   paint.set("pearl");
 
   // light from inside, for when there is an inside

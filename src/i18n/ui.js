@@ -33,6 +33,9 @@ export const UI = {
       github: "View GitHub",
       scroll: "Scroll to take off",
       terminal: "This terminal works. Type help, or press one of the buttons.",
+      turn: "Turn it",
+      paint: "Paint the ship",
+      shipAlt: "The ship. Drag it to turn it, or use the arrow keys.",
     },
     about: {
       eyebrow: "About",
@@ -184,6 +187,9 @@ export const UI = {
       github: "Виж GitHub",
       scroll: "Скролни и излитаме",
       terminal: "Терминалът е истински. Напиши help или натисни някой от бутоните.",
+      turn: "Завърти го",
+      paint: "Боядисай кораба",
+      shipAlt: "Корабът. Завърти го с мишката, с пръст или със стрелките.",
     },
     about: {
       eyebrow: "За мен",

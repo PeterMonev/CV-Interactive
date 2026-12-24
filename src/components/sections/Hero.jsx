@@ -3,6 +3,7 @@ import { Github, ArrowUpRight, ChevronsDown } from "lucide-react";
 import { magneticMove, magneticLeave } from "../../utils/motion.js";
 import { useLang } from "../../i18n/index.jsx";
 import { Fly } from "../ui/Fly.jsx";
+import { Garage } from "../ui/Garage.jsx";
 import { HeroTerminal } from "./HeroTerminal.jsx";
 
 // The first line of the page, a word at a time, each one swinging up out of the
@@ -51,6 +52,7 @@ export function Hero({ scrollTo }) {
 
   return (
     <section id="home" className="zone">
+      <Garage />
       <div data-track="home" className="section hero">
         <Fly through className="hero-copy">
           <p className="eyebrow">

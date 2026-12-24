@@ -205,6 +205,10 @@ export function createScript(stage) {
   const trail = new THREE.Vector3();
   const eye = new THREE.Vector3();
   const e = new THREE.Euler(0, 0, 0, "YXZ");
+  const turn = new THREE.Quaternion();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const SIDE = new THREE.Vector3(1, 0, 0);
+  const FORE = new THREE.Vector3(0, 0, -1);
   const tmp = new THREE.Vector3();
   const here = new THREE.Vector3();
   const a_ = new THREE.Color(1, 1, 1);
@@ -247,9 +251,10 @@ export function createScript(stage) {
     charge += (Math.max(contact.charge * 0.8, contact.status === "sending" ? 1 : 0, warp) - charge) * Math.min(1, dt * 2.6);
 
     const lk = look(t);
-    camera.fov = fov(t) * (tall ? 1.12 : 1) + push * 2.5 + warp * 26 + hyper * 30;
+    const hand = stage.grip.update(dt, ramp(t, 0.04, 0.42));
+    camera.fov = fov(t) * (tall ? 1.12 : 1) + push * 2.5 + warp * 26 + hyper * 30 + hand.boost * 5;
     camera.position.set(p.sx * 0.35, -p.sy * 0.22 + Math.sin(time * 0.31) * 0.05, 0);
-    const shake = warp * 0.006;
+    const shake = warp * 0.006 + hand.boost * 0.0016;
     camera.rotation.set(
       -p.sy * 0.010 + lk[1] * DEG + Math.sin(time * 47) * shake,
       -p.sx * 0.014 - (tall ? 0 : lk[0]) * DEG + Math.sin(time * 39 + 2) * shake,
@@ -304,6 +309,8 @@ export function createScript(stage) {
         (s[5] + Math.sin(time * 0.38) * 1.3 - p.sx * 3 + bank + ease * 24 + wr) * DEG
       );
       S.root.quaternion.setFromEuler(e);
+      if (hand.roll) S.root.quaternion.multiply(turn.setFromAxisAngle(FORE, hand.roll));
+      if (hand.yaw || hand.tilt) S.root.quaternion.premultiply(turn.setFromAxisAngle(UP, hand.yaw)).premultiply(turn.setFromAxisAngle(SIDE, hand.tilt));
       const k = open(t);
       const q = clamp((t - at("layers")) / 0.8);
       const home = 1 - ramp(q, 0.87, 0.97);
@@ -317,7 +324,7 @@ export function createScript(stage) {
         return k * gate(q, a, a + 0.03, b - 0.03, b);
       };
       S.focus({ core: on(2), data: on(3) }, k);
-      S.update(dt, time, thrust(t) + (push * 0.7 + ease * 0.9 + warp * 2.2 + hyper) * (1 - clamp(k * 4)) + charge * 0.5 * ramp(t, 11.8, 12));
+      S.update(dt, time, thrust(t) + (push * 0.7 + ease * 0.9 + warp * 2.2 + hyper + hand.boost * 1.8) * (1 - clamp(k * 4)) + charge * 0.5 * ramp(t, 11.8, 12));
     }
     const target = S ? S.root.position : tmp.set(s[0], s[1], s[2]);
     const l = lamp(t);
@@ -356,7 +363,10 @@ export function createScript(stage) {
         around.aBallRim.value.setRGB(...rim);
       };
       ball.w = 2;
-      if (showWorld) see(stage.world.group.position, stage.world.radius, [0.10 * wake, 0.20 * wake, 0.52 * wake], [0.75, 0.16, 0.55]);
+      if (showWorld) {
+        const c = around.aRight.value; // the edge of the morning, in the colour of the lamps
+        see(stage.world.group.position, stage.world.radius, [0.05 * wake, 0.11 * wake, 0.30 * wake], [c.r * 0.7 + 0.05, c.g * 0.7 + 0.08, c.b * 0.7 + 0.16]);
+      }
       else if (stage.worlds && stage.worlds.group.visible) {
         const w = stage.worlds.nearest(here);
         if (w) see(w.at, w.radius, w.tint, w.rim);

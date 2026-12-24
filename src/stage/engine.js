@@ -14,6 +14,8 @@ import { picture } from "./picture.js";
 import { stageTick } from "./copy.js";
 import { at, cross, stop, GATE_AT, WORLDS, SCREENS } from "./route.js";
 import { step as glide } from "../utils/glide.js";
+import { savedPaint } from "../data/paints.js";
+import { createGrip } from "./grip.js";
 import { createFlight } from "./acts/flight.js";
 import { createOrbit } from "./acts/orbit.js";
 import { createWorlds } from "./acts/worlds.js";
@@ -135,7 +137,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   const stage = {
     renderer, scene, dolly, camera, clock, grain, post, sky, world, small, coarse, wisps: wispTarget.texture,
     lights: { key, rimA, rimB }, ship: null,
-    pointer: { x: 0, y: 0, sx: 0, sy: 0 }, intro: 0, leap: 0, leapWay: 1, hover: -1, cert: -1, width: 1, height: 1, px: 1,
+    pointer: { x: 0, y: 0, sx: 0, sy: 0 }, grip: createGrip(), intro: 0, leap: 0, leapWay: 1, hover: -1, cert: -1, width: 1, height: 1, px: 1,
   };
 
   const done = {};
@@ -184,6 +186,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     if (dead) return;
     if (marks) marks.anisotropy = 8;
     const ship = createShip(gltf, grain, clock, { small, marks });
+    ship.paint.set(savedPaint());
     await build(ship.root);
     if (dead) return ship.dispose();
     stage.ship = ship;
@@ -513,6 +516,15 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   const api = {
     start,
     pick,
+    ship: {
+      grab: stage.grip.grab,
+      drag: stage.grip.drag,
+      release: stage.grip.release,
+      hint: stage.grip.hint,
+      roll: () => stage.grip.roll(1),
+      boost: stage.grip.boost,
+      paint: (name) => stage.ship && stage.ship.paint.to(name),
+    },
     // points: x, y in window pixels, newest first; rgb: 0 to 255
     torch(points, rgb) {
       const u = post.uniforms;

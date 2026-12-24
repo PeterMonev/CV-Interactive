@@ -285,7 +285,8 @@ export function createOrbit(stage, props) {
     update(time, dt, sunDir, camera, active, k) {
       sun.value.copy(sunDir);
       seen.value = k;
-      air.material.uniforms.uGain.value = AIR * k;
+      // its far side must not shine through a planet that is only half there
+      air.material.uniforms.uGain.value = AIR * ramp(k, 0.25, 1);
       body.getWorldPosition(planet.material.uniforms.uCentre.value);
       ring.material.uniforms.uCentre.value.copy(planet.material.uniforms.uCentre.value);
       air.material.uniforms.uCentre.value.copy(planet.material.uniforms.uCentre.value);

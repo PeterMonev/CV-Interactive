@@ -430,7 +430,7 @@ export function createWorlds(stage) {
         p.g.visible = d > -60 && k3 > 0.001;
         if (!p.g.visible) return;
         p.seen.value = k3;
-        p.air.material.uniforms.uGain.value = p.airGain * k3;
+        p.air.material.uniforms.uGain.value = p.airGain * ramp(k3, 0.25, 1);
         p.mesh.rotation.y = time * [0.020, 0.030, 0.022, 0.026, 0.024][k] + k;
         p.uniforms.uWake.value = ramp(d, 330, 120);
         m4.makeRotationFromEuler(p.mesh.rotation);
