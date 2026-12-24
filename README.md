@@ -2,7 +2,7 @@
 
 **Live:** https://peter-monev-cv-interactive.vercel.app/
 
-![Peter Monev — Full-Stack Web Developer](public/og-image.png)
+![Peter Monev — Full-Stack Web Developer](public/og-image.jpg)
 
 ![A tour of the site](docs/demo.gif)
 
@@ -132,7 +132,7 @@ src/
   hooks/        reveal, scene generation, Turnstile
   i18n/         the two dictionaries
   styles/       global.css
-  utils/        gfx, bloom, nebulae, canvas textures, motion
+  utils/        motion, storage, small helpers
 ```
 
 Content lives in `src/data`. Nothing user-facing is written inside a component.

@@ -52,13 +52,34 @@ const UP = /* glsl */ `
   }
 `;
 
+// Whether the sun is out is asked of the picture itself: a planet, a wing and
+// a gate all put it out the same way, and none of them has to be told about it.
+const GRADE_VERT = /* glsl */ `
+  varying vec2 vUv; varying float vOut;
+  uniform sampler2D tScene; uniform vec2 uPart, uSize; uniform vec3 uSun;
+  void main() {
+    vUv = uv;
+    vOut = 0.0;
+    if (uSun.z > 0.0) {
+      for (int i = 0; i < 13; i++) {
+        float a = float(i) * 2.39996, r = 0.0165 * sqrt(float(i) / 13.0);
+        vec2 p = uSun.xy + vec2(cos(a) * uSize.y / uSize.x, sin(a)) * r;
+        if (p == clamp(p, 0.0, 1.0)) vOut += smoothstep(0.8, 16.0, textureLod(tScene, p * uPart, 0.0).g);
+      }
+      vOut /= 13.0;
+    }
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
 const GRADE = /* glsl */ `
-  varying vec2 vUv;
+  varying vec2 vUv; varying float vOut;
   uniform sampler2D tScene, tBloom;
   uniform vec2 uSize, uPart;
   uniform float uBloom, uExposure, uTime, uSpeed, uFade, uVignette, uRim;
   uniform vec4 uScrim;      // direction xy, start, end
   uniform float uScrimAmount;
+  uniform vec3 uLift;       // and where at the bottom it lets go: from, to, how much
   uniform vec3 uSun;        // screen xy, strength
   uniform vec3 uSunTint, uFlashTint;
   uniform vec3 uBurst;      // screen xy, age 0..1; nothing when it is 0
@@ -85,6 +106,38 @@ const GRADE = /* glsl */ `
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   // the picture may be smaller than the target it is in
   vec3 seen(vec2 p) { return texture2D(tScene, min(clamp(p, 0.0, 1.0) * uPart, uPart - 0.5 / uSize)).rgb; }
+
+  float hex(vec2 p) { p = abs(p); return max(p.x * 0.866 + p.y * 0.5, p.y); }
+
+  // What a lens does with a sun in it.
+  vec3 flare() {
+    vec2 asp = vec2(uSize.x / uSize.y, 1.0), d = (vUv - uSun.xy) * asp;
+    float r = length(d) + 1e-4;
+    vec3 f = uSunTint * (0.0019 / (r * r + 0.0024)) * 0.20;
+    // seven blades make fourteen rays, and no two of them are as long
+    if (r < 0.62) for (int i = 0; i < 7; i++) {
+      float k = float(i), a = k * 0.44879895 + 0.20, len = 6.0 + 13.0 * fract(k * 0.618 + 0.17);
+      vec2 q = vec2(cos(a), sin(a));
+      float across = abs(d.x * q.y - d.y * q.x), along = abs(dot(d, q));
+      f += vec3(1.0, 0.93, 0.98) * exp(-across * 620.0) * (0.022 / (along + 0.022)) * exp(-along * len * vec3(0.80, 1.0, 1.16)) * 1.25;
+    }
+    // the long one is the front element, and it is always level
+    f += vec3(0.62, 0.74, 1.0) * exp(-abs(d.y) * 460.0) * exp(-abs(d.x) * 4.6) * 0.62;
+    f += vec3(0.26, 0.42, 1.0) * exp(-abs(d.y) * 70.0) * exp(-abs(d.x) * 3.4) * 0.09;
+    // a rainbow round it, broken where the blades are
+    vec3 ring = (vec3(r) - vec3(0.318, 0.305, 0.292)) * 62.0;
+    if (abs(r - 0.305) < 0.06) f += exp(-ring * ring) * vec3(1.0, 0.62, 1.0) * 0.022 * (0.55 + 0.45 * sin(atan(d.y, d.x) * 7.0 + 1.1));
+    // and the same sun again, thrown back by every surface inside
+    vec2 axis = (0.5 - uSun.xy) * asp, side = normalize(axis + 1e-5);
+    if (abs(d.x * side.y - d.y * side.x) < 0.10) for (int i = 0; i < 6; i++) {
+      float k = float(i), at = i == 0 ? -0.34 : 0.30 + 0.31 * k + 0.07 * sin(k * 5.0), s = 0.014 + 0.062 * fract(k * 0.381 + 0.62);
+      vec2 p = d - axis * at;
+      vec3 e = hex(p) / (s * vec3(1.06, 1.0, 0.94));
+      vec3 disc = smoothstep(vec3(1.0), vec3(0.93), e) * (0.28 + 0.72 * e * e * e);
+      f += disc * mix(vec3(0.10, 0.62, 1.0), vec3(1.0, 0.18, 0.78), fract(k * 0.61)) * (0.0135 / (0.35 + s * 16.0));
+    }
+    return f;
+  }
 
   // Between two places on the page: light drawn out into threads. It has to be
   // opaque when it closes, because the scenery is changed behind it.
@@ -137,27 +190,12 @@ const GRADE = /* glsl */ `
     vec3 glow = texture2D(tBloom, vUv).rgb * GLOW_NORM;
     col = mix(col, glow, uBloom);
 
-    if (uSun.z > 0.001) {
-      vec2 d = (vUv - uSun.xy) * asp;
-      float r = length(d);
-      vec3 f = uSunTint * (0.05 / (r * r * 34.0 + 0.05)) * 0.13;
-      f += uSunTint * exp(-abs(d.y) * 260.0) * exp(-abs(d.x) * 3.6) * 0.95;
-      f += vec3(0.30, 0.50, 1.0) * exp(-abs(d.y) * 60.0) * exp(-abs(d.x) * 2.6) * 0.12;
-      vec2 axis = 0.5 - uSun.xy;
-      vec3 ghosts = vec3(0.0);
-      for (int i = 0; i < 4; i++) {
-        float k = float(i);
-        vec2 p = uSun.xy + axis * (0.62 + k * 0.46);
-        float g = length((vUv - p) * asp);
-        float s = 0.030 + 0.034 * fract(k * 1.7);
-        float disc = smoothstep(s, s * 0.82, g) * (0.35 + 0.65 * smoothstep(s * 0.35, s, g));
-        ghosts += disc * mix(vec3(0.10, 0.75, 1.0), vec3(1.0, 0.16, 0.72), fract(k * 0.61)) * 0.010;
-      }
-      col += (f + ghosts) * uSun.z;
-    }
+    float sun = uSun.z * vOut;
+    if (sun > 0.001) col += flare() * sun;
 
     // darken the side the words are on
     float s = smoothstep(uScrim.z, uScrim.w, dot(vUv, uScrim.xy));
+    s = max(s, uLift.z * (1.0 - smoothstep(uLift.x, uLift.y, vUv.y)));
     col *= 1.0 - uScrimAmount * (1.0 - s);
 
     col *= 1.0 - uVignette * smoothstep(0.10, 0.62, r2);
@@ -296,12 +334,13 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
     uFlashTint: { value: new THREE.Color(1, 1, 1) },
     uScrim: { value: new THREE.Vector4(1, 0, 0, 1) },
     uScrimAmount: { value: 0 },
+    uLift: { value: new THREE.Vector3(0.10, 0.46, 0) },
     uSun: { value: new THREE.Vector3() },
     uSunTint: { value: new THREE.Color(1, 0.86, 0.95) },
   };
   let sum = 0.62;
   for (let i = levels - 2; i >= 0; i--) sum = 1 + sum * (i === levels - 2 ? 1 : 0.72);
-  const grade = make(GRADE.replace("GLOW_NORM", (1 / sum).toFixed(5)), u);
+  const grade = make(GRADE.replace("GLOW_NORM", (1 / sum).toFixed(5)), u, { vertexShader: GRADE_VERT });
 
   const smooth = edges ? make(EDGES, { tMap: { value: plain.texture }, uTexel: { value: new THREE.Vector2() } }) : null;
 

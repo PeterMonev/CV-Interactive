@@ -1,16 +1,28 @@
 import * as THREE from "three";
 
-// The gas is a path-traced volume rendered once in Blender (tools/blender/
-// nebula.py); the stars and the dust in front of it are drawn live, because a
-// star baked into a texture is a smudge.
+// The gas is a real volume, worked out once with every shadow in it
+// (tools/bake/nebula.js): a small picture of the whole sky, and a sharp one of
+// the belt the camera looks at. The stars and the dust are drawn live, because
+// a star baked into a texture is a smudge.
 
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 black.needsUpdate = true;
+const clear = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+clear.needsUpdate = true;
+
+// The stars that light the gas: how far round, how high. The picture was worked
+// out for lamps in exactly these places, so this has to be the same list.
+const NESTS = [
+  [0.915, 9], [0.822, -15], [0.765, 13], [0.690, -7], [0.622, 15], [0.545, 5],
+  [0.462, -13], [0.392, 11], [0.300, -6], [0.205, 14], [0.118, -13], [0.030, 8],
+];
 
 // The sky is asked for in more places than the sky: distance fades things into
 // it, and what is about to appear comes out of it. They all read these.
 export const heaven = {
   hGas: { value: black },
+  hBand: { value: null },
+  hStrip: { value: new Float32Array(8) }, // which eighths of the belt are here
   hWisps: { value: null },
   hTurn: { value: new THREE.Matrix3() },
   hTint: { value: new THREE.Color(0x00e5ff) },
@@ -20,22 +32,36 @@ export const heaven = {
 };
 
 export const HEAVEN = /* glsl */ `
-  uniform sampler2D hGas, hWisps; uniform mat3 hTurn; uniform vec3 hTint, hDeep; uniform float hGain, hLean;
+  uniform sampler2D hGas, hBand, hWisps; uniform float hStrip[8]; uniform mat3 hTurn; uniform vec3 hTint, hDeep; uniform float hGain, hLean;
   vec2 hPano(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
+  // the belt is thirty-six degrees up and thirty-six down, and lets go gently
+  float hSharp(vec2 uv, float q) {
+    if (q <= 0.0 || q >= 1.0) return 0.0;
+    float x = fract(uv.x) * 8.0, f = fract(x); int i = int(x);
+    float side = hStrip[(i + (f < 0.5 ? 7 : 1)) % 8];
+    return hStrip[i] * mix(side, 1.0, smoothstep(0.0, 0.25, min(f, 1.0 - f))) * smoothstep(0.0, 0.05, q) * smoothstep(1.0, 0.95, q);
+  }
+  // w: two sizes of curl, finer than either picture has pixels for. px: how many
+  // pixels of the belt one pixel here covers; a curved mirror squeezes a lot of
+  // them together, and gets the small picture
+  vec3 hCloud(vec2 uv, vec4 w1, vec4 w2, float px) {
+    float q = (uv.y - 0.5) * 2.5 + 0.5, k = px < 3.0 ? hSharp(uv, q) * smoothstep(3.0, 1.6, px) : 0.0;
+    vec3 g = vec3(0.0);
+    if (k < 1.0) g = textureLod(hGas, uv + (w1.rg - 0.5) * vec2(0.008, 0.016) + (w2.rg - 0.5) * vec2(0.003, 0.006), 0.0).rgb;
+    if (k > 0.0) g = mix(g, textureLod(hBand, vec2(uv.x, q) + (w2.rg - 0.5) * vec2(0.0006, 0.003), 0.0).rgb, k);
+    return g * g * g;
+  }
   // everything in a direction but the stars; seen is measured from the eye
   vec3 heaven(vec3 seen) {
     vec3 d = hTurn * normalize(seen);
     vec2 uv = hPano(d);
-    // Finer curl than the panorama has pixels for. Bending the lookup turns a
-    // soft gradient into filaments; the second pair sharpens them.
-    float lod = log2(max(length(fwidth(d)), 1e-6) * 0.674 * float(textureSize(hWisps, 0).x));
+    float wide = max(length(fwidth(d)), 1e-6), lod = log2(wide * 0.674 * float(textureSize(hWisps, 0).x));
     vec4 w1 = textureLod(hWisps, uv * vec2(6.0, 3.0), max(lod, 0.0));
     vec4 w2 = textureLod(hWisps, uv * vec2(17.0, 8.5) + 0.31, max(lod + 1.5, 0.0));
-    vec3 g = textureLod(hGas, uv + (w1.rg - 0.5) * vec2(0.030, 0.060) + (w2.rg - 0.5) * vec2(0.009, 0.018), 0.0).rgb;
-    g = g * g * g;
+    vec3 g = hCloud(uv, w1, w2, wide * 0.115 * float(textureSize(hBand, 0).x));
     float l = max(g.r, max(g.g, g.b));
-    float fil = mix(0.42, 1.75, smoothstep(0.18, 0.80, w1.b)) * mix(0.70, 1.35, smoothstep(0.2, 0.8, w2.b)) * mix(0.8, 1.2, w2.a);
-    g *= mix(0.85, fil, smoothstep(0.0008, 0.02, l));
+    float fil = mix(0.86, 1.16, smoothstep(0.2, 0.8, w1.b)) * mix(0.84, 1.20, smoothstep(0.2, 0.8, w2.b));
+    g *= mix(1.0, fil, smoothstep(0.0008, 0.02, l));
     // lean the gas towards the colour of the section without repainting it
     g = mix(g, hTint * dot(g, vec3(0.35, 0.40, 0.45)) * 1.7, hLean);
     return hDeep * (0.55 + 0.45 * smoothstep(-0.8, 0.5, d.y)) + g * hGain;
@@ -76,14 +102,21 @@ const STAR_VERT = /* glsl */ `
   attribute vec3 aTint;
   varying vec3 vTint;
   varying float vSpike;
-  uniform float uTime, uPx, uGain;
+  uniform float uTime, uPx, uGain, uWordsOn;
+  uniform vec4 uWords;
   uniform mat3 uTurnInv;
+  uniform sampler2D uVeil;
   void main() {
     vec3 p = uTurnInv * position;
     float tw = 0.78 + 0.22 * sin(uTime * (0.7 + aStar.z * 1.9) + aStar.z * 40.0);
-    vTint = aTint * aStar.y * tw * uGain;
+    // a cloud thick enough to be seen is thick enough to stand in front of a star
+    vec3 d = normalize(position);
+    float veil = textureLod(uVeil, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(d.y) * 0.31830989 + 0.5), 0.0).r;
+    vTint = aTint * aStar.y * tw * uGain * mix(veil * veil, 1.0, aStar.w * 0.55);
     vSpike = aStar.w;
     vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.0);
+    // a full stop in the wrong place is a misprint
+    vTint *= 1.0 - uWordsOn * (1.0 - smoothstep(uWords.z, uWords.w, dot(c.xy / max(c.w, 1e-4) * 0.5 + 0.5, uWords.xy)));
     gl_Position = c.xyww;
     gl_PointSize = aStar.x * uPx;
   }
@@ -155,6 +188,8 @@ export function createSky(renderer, wisps, { small }) {
   group.matrixAutoUpdate = false;
   const turn = heaven.hTurn.value;
   heaven.hGas.value = black;
+  heaven.hBand.value = black;
+  heaven.hStrip.value.fill(0);
   heaven.hWisps.value = wisps;
   heaven.hGain.value = 0;
   let ready = 0;
@@ -180,26 +215,46 @@ export function createSky(renderer, wisps, { small }) {
   dome.renderOrder = 50;
   group.add(dome);
 
-  // More stars along the band than away from it, as in any sky that has one.
-  const count = small ? 1700 : 3200;
+  // More of them along the belt than away from it, a crowd round every light in
+  // the gas, and that light itself.
+  const nests = NESTS.map(([u, lat]) => {
+    const a = (u - 0.5) * Math.PI * 2;
+    const b = (lat * Math.PI) / 180;
+    return [Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)];
+  });
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.2831853 * Math.random());
+  const crowd = small ? 26 : 46;
+  const count = small ? 2700 : 5400;
   const pos = new Float32Array(count * 3);
   const star = new Float32Array(count * 4);
   const tint = new Float32Array(count * 3);
   const tones = [0xbfd4ff, 0xffffff, 0xffe9f6, 0x8fd8ff, 0xff9ddc, 0xc9b6ff].map((h) => new THREE.Color(h));
   let i = 0;
   while (i < count) {
-    const z = Math.random() * 2 - 1;
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(1 - z * z);
-    const x = Math.cos(a) * r;
-    const w = Math.sin(a) * r;
-    const lat = Math.abs(z * 0.9 + w * 0.42);
-    if (Math.random() > 0.22 + 0.78 * Math.exp(-lat * lat * 9)) continue;
+    const nest = i < nests.length * crowd ? nests[Math.floor(i / crowd)] : null;
+    const first = nest && i % crowd === 0;
+    let x, z, w;
+    if (nest) {
+      const wide = first ? 0 : 0.062;
+      [x, z, w] = nest.map((v) => v + gauss() * wide);
+      const l = Math.hypot(x, z, w);
+      [x, z, w] = [x / l, z / l, w / l];
+    } else {
+      z = Math.random() * 2 - 1;
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(1 - z * z);
+      x = Math.cos(a) * r;
+      w = Math.sin(a) * r;
+      if (Math.random() > 0.20 + 0.80 * Math.exp(-z * z * 5)) continue;
+    }
     pos.set([x * 10, z * 10, w * 10], i * 3);
-    const mag = Math.pow(Math.random(), 7);
-    const spike = i < (small ? 22 : 34);
-    star.set(spike ? [18 + Math.random() * 34, 1.6 + Math.random() * 3.0, Math.random(), 1] : [1.7 + mag * 4.2, 0.20 + mag * 3.2, Math.random(), 0], i * 4);
-    const c = tones[Math.floor(Math.random() * tones.length)];
+    const mag = Math.pow(Math.random(), nest ? 4 : 7);
+    const spike = first || (!nest && i < nests.length * crowd + 26);
+    star.set(
+      first ? [84, 5.2, Math.random(), 1] : spike ? [16 + Math.random() * 30, 1.4 + Math.random() * 2.6, Math.random(), 1] : [1.75 + mag * 3.6, 0.26 + Math.random() * 0.22 + mag * 3.4, Math.random(), 0],
+      i * 4
+    );
+    const c = tones[first ? 1 : Math.floor(Math.random() * tones.length)];
     tint.set([c.r, c.g, c.b], i * 3);
     i++;
   }
@@ -215,7 +270,7 @@ export function createSky(renderer, wisps, { small }) {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uTime: { value: 0 }, uPx: { value: 1 }, uGain: { value: 1 }, uTurnInv: { value: turnInv } },
+      uniforms: { uTime: { value: 0 }, uPx: { value: 1 }, uGain: { value: 1 }, uTurnInv: { value: turnInv }, uVeil: { value: clear }, uWords: { value: new THREE.Vector4(1, 0, 0, 1) }, uWordsOn: { value: 0 } },
     })
   );
   stars.frustumCulled = false;
@@ -260,6 +315,14 @@ export function createSky(renderer, wisps, { small }) {
     dome,
     setGas(texture) {
       heaven.hGas.value = texture;
+    },
+    setVeil(texture) {
+      stars.material.uniforms.uVeil.value = texture;
+    },
+    // where there is something to read, and how dark it has been made for it
+    words(where, amount) {
+      stars.material.uniforms.uWords.value.copy(where);
+      stars.material.uniforms.uWordsOn.value = Math.min(1, amount * 1.45);
     },
     update({ time, dt, camera, trail, tint: accent, yaw, pitch, roll, gas, dustGain, starGain, px, tintAmount, sun, sunGain }) {
       eul.set(pitch, yaw, roll, "YXZ");

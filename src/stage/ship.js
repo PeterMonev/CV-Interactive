@@ -4,6 +4,7 @@ import { lacquer, canopy, lamps, resprays } from "./paint.js";
 import { NOISE3 } from "./planet.js";
 import { ONE } from "./bake.js";
 import { clamp, ramp } from "./timeline.js";
+import { letter } from "./marks.js";
 
 // Nose towards -Z, one unit is a hundred millimetres of a ship that does not
 // exist. Node names come from tools/blender/ship.py.
@@ -159,7 +160,7 @@ function joined(a, b) {
 const HALVES = /^(nose|tail|top|bottom|frame)$/;
 const INSIDE = ["frame", "bus", "core", "data", "gima", "gimb", "gimc"];
 
-export function createShip(gltf, grain, time, { small }) {
+export function createShip(gltf, grain, time, { small, marks }) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -187,7 +188,8 @@ export function createShip(gltf, grain, time, { small }) {
     }),
   };
 
-  const paint = resprays({ hull: M.hull, accent: M.accent }, wave);
+  if (marks) M.ink = lacquer(grain, { wave, marks, roughness: 0.42, metalness: 0 });
+  const paint = resprays({ hull: M.hull, accent: M.accent, ...(marks ? { ink: M.ink } : {}) }, wave);
   paint.set("pearl");
 
   // light from inside, for when there is an inside
@@ -243,6 +245,8 @@ export function createShip(gltf, grain, time, { small }) {
       if (twin) hang(twin, reflected(g), slot);
     }
   }
+
+  if (marks) letter(nodes, M.ink);
 
   // --- exhaust ---
   const plumeGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 14, true);

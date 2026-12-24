@@ -4,8 +4,9 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { baked, bakeGrain, bakeWisps, quiet } from "./bake.js";
 import { createPost } from "./post.js";
 import { createSky } from "./sky.js";
+import { createGas } from "./gas.js";
 import { createShip } from "./ship.js";
-import { createHomeWorld } from "./planet.js";
+import { createHomeWorld, homePictures } from "./home.js";
 import { createTimeline, clamp, ramp } from "./timeline.js";
 import { createScript } from "./script.js";
 import { dress } from "./props.js";
@@ -24,8 +25,6 @@ import { createHole } from "./acts/hole.js";
 // There used to be eleven, each with its own context, its own loop and its own
 // idea of what colour cyan was. A browser allows sixteen and takes them back
 // without asking; this asks for one.
-
-const GAS = { big: "/models/nebula.webp", small: "/models/nebula-s.webp" };
 
 // What has to be done before the light goes on, each by how long it takes.
 const PLAN = { gas: 6, home: 10, ship: 20, file: 8, acts: 34, warm: 22 };
@@ -112,8 +111,9 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     s.add(back);
     box(0xe8f1ff, 9, 26, 5, [0, 26, 4]);
     box(0xe8f1ff, 4, 3, 30, [-15, 22, -6]);
-    box(0x00c2ff, 9, 5, 30, [-27, 3, 5]);
-    box(0xff2aa4, 9, 5, 30, [27, 1, 7]);
+    box(0xdfe6ff, 4.2, 34, 9, [-3, 16, -24]);
+    box(0x00c2ff, 8, 5, 30, [-27, 3, 5]);
+    box(0xff2aa4, 7, 5, 30, [27, 1, 7]);
     box(0x6a35ff, 3.2, 34, 18, [0, -27, 0]);
     box(0xffffff, 4, 12, 2.4, [0, 6, 28]);
     const next = pmrem.fromScene(s, 0.018, 0.1, 100);
@@ -165,7 +165,9 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   // with one that is not finished.
   const build = (what) => renderer.compileAsync(what, camera, scene).catch(() => {});
 
-  const gasReady = picture(small ? GAS.small : GAS.big)
+  const belt = createGas(renderer, { small });
+  const beltReady = Promise.all([belt.first(), picture("/sky/gas-veil.webp").then((t) => (dead ? t.dispose() : sky.setVeil(t)))]);
+  const gasReady = picture("/sky/gas.webp")
     .catch(() => null)
     .then((t) => {
       if (dead) return t && t.dispose();
@@ -178,16 +180,18 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
       buildEnvironment(t);
       did("gas");
     });
-  const shipReady = Promise.all([loader.loadAsync("/models/ship.glb"), gasReady]).then(async ([gltf]) => {
+  const shipReady = Promise.all([loader.loadAsync("/models/ship.glb"), picture("/models/marks.webp").catch(() => null), gasReady]).then(async ([gltf, marks]) => {
     if (dead) return;
-    const ship = createShip(gltf, grain, clock, { small });
+    if (marks) marks.anisotropy = 8;
+    const ship = createShip(gltf, grain, clock, { small, marks });
     await build(ship.root);
     if (dead) return ship.dispose();
     stage.ship = ship;
     dolly.add(ship.root);
     did("ship");
   });
-  const homeReady = Promise.allSettled([baked(), post.build(), build(sky.group), build(world.group)]).then(() => did("home"));
+  const worldReady = homePictures(small).then((maps) => (dead ? maps.forEach((t) => t.dispose()) : world.dress(maps)));
+  const homeReady = Promise.allSettled([baked(), post.build(), build(sky.group), build(world.group), worldReady, beltReady]).then(() => did("home"));
   const opening = Promise.allSettled([homeReady, shipReady]);
 
   // The rest of the trip is put together behind the opening screen as well: a
@@ -302,6 +306,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     stage.complete = true;
   });
   // the pages of the projects are only pictures: they can come while nobody moves
+  opening.then(() => belt.rest(turn));
   complete.then(() => !dead && stage.screens && stage.screens.fetch(renderer, () => turn(at("projects", 0.8)), () => dead)).catch(() => {});
 
   // How long a frame takes here, asked while there is still nobody watching, so
@@ -550,6 +555,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
       (stage.half || []).forEach(({ act }) => act.dispose && act.dispose());
       if (stage.props) stage.props.dispose();
       world.dispose();
+      belt.dispose();
       sky.dispose();
       post.dispose();
       grainTarget.dispose();

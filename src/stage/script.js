@@ -82,9 +82,9 @@ function shipTrack(tall, aspect) {
     [at("terminal", 0.02), [-0.6, 1.3, -8.6, 104, -4, -34]],
     [at("terminal", 0.35), [-4.6, 1.5, -12.5, 48, 6, -38]],
     [at("terminal", 0.8), [-5.2, 0.4, -20, 6, 8, -6]],
-    [at("about"), [5.0, -8.6, -40, -10, 8, 12]],
-    [at("about", 0.6), [9.5, -8.0, -36, 14, 8, 6]],
-    [at("about", 1), [7.0, -4.6, -31, 38, 6, 14]],
+    [at("about"), [9.6, -10.6, -40, -12, 8, 12]],
+    [at("about", 0.6), [10.6, -9.0, -36, 14, 8, 6]],
+    [at("about", 1), [7.6, -5.0, -31, 38, 6, 14]],
     [L(0.03), aim("whole", 21, 0.32, 0.04, 60, 10, 24, F, aspect)],
     [L(0.22), aim("whole", 25.5, 0.36, 0.05, 72, 15, 30, F, aspect)],
     [L(mid(0)), aim("nose", 6.9, 0.40, 0.02, 34, 7, 14, F, aspect)],
@@ -135,7 +135,13 @@ export function createScript(stage) {
     if (stage.station) stage.station.position.set(...route.station);
   }
 
-  stage.world.group.position.set(62, -183, -226);
+  // It would fall behind long before the reader has finished the paragraph
+  // about who this is, so it keeps the ship company until the ship opens.
+  const world = [false, true].map((tall) => track([
+    [at("home"), [62, -183, -226]], [at("terminal", 0.60), [62, -183, -226]],
+    [at("about", 0.16), tall ? [16, -158, -278] : [44, -150, -278]], [at("about", 1), tall ? [14, -149, -306] : [36, -145, -304]],
+    [at("layers"), [30, -168, -392]], [at("layers", 0.05), [28, -178, -404]],
+  ]));
 
   const fov = track([
     [at("home"), 36], [at("terminal"), 42], [at("about"), 40], [at("layers"), 34], [at("layers", 1), 34], [at("job0"), 46],
@@ -154,7 +160,7 @@ export function createScript(stage) {
   ]);
   // darkness behind the words: amount, where it starts to lift, where it is gone
   const scrimWide = track([
-    [at("home"), [0.60, 0.14, 0.62]], [at("home", 1), [0.45, 0.10, 0.62]], [at("terminal", 0.3), [0.10, 0.1, 0.6]], [at("about"), [0.62, 1.2, 1.9]], [at("about", 1), [0.62, 1.0, 1.7]],
+    [at("home"), [0.70, 0.22, 0.66]], [at("home", 1), [0.50, 0.14, 0.64]], [at("terminal", 0.3), [0.10, 0.1, 0.6]], [cross("terminal", 0.3), [0.68, 1.2, 1.9]], [at("about", 1), [0.66, 1.0, 1.7]],
     [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.38, 0.64]], [at("layers", 0.90), [0.95, 0.38, 0.64]], [at("layers", 1), [0.72, 0.20, 0.56]], [at("job0"), [0.70, 0.30, 0.66]], [at("job2", 1), [0.70, 0.30, 0.66]],
     [at("education"), [0.72, 0.42, 0.86]], [at("education", 1), [0.72, 0.42, 0.86]], [at("certificates"), [0.40, 0.05, 0.46]], [at("certificates", 1), [0.40, 0.05, 0.46]],
     [at("skills"), [0.62, 0.12, 0.50]], [at("skills", 1), [0.62, 0.12, 0.50]], [at("projects"), [0.66, 1.4, 2.2]], [at("projects", 1), [0.66, 1.4, 2.2]],
@@ -162,7 +168,7 @@ export function createScript(stage) {
   ]);
   // on a phone the words are at the bottom, so the direction is up
   const scrimTall = track([
-    [at("home"), [0.55, 1.62, 1.30]], [at("terminal", 0.3), [0.2, 0.3, 0.8]], [at("about"), [0.72, 2.2, 3.0]], [at("about", 1), [0.72, 2.2, 3.0]], [at("layers", 0.05), [0.62, 0.34, 0.56]], [at("layers", 0.22), [0.62, 0.34, 0.56]],
+    [at("home"), [0.55, 1.62, 1.30]], [at("terminal", 0.3), [0.2, 0.3, 0.8]], [cross("terminal", 0.4), [0.80, 2.2, 3.0]], [at("about", 1), [0.80, 2.2, 3.0]], [at("layers", 0.05), [0.62, 0.34, 0.56]], [at("layers", 0.22), [0.62, 0.34, 0.56]],
     [at("layers", 0.30), [0.88, 0.35, 0.50]], [at("layers", 0.90), [0.88, 0.35, 0.50]], [at("layers", 1), [0.62, 0.34, 0.56]],
     [at("job0"), [0.70, 0.50, 0.72]], [at("job2", 1), [0.70, 0.50, 0.72]], [at("education"), [0.70, 0.70, 1.0]], [at("education", 1), [0.70, 0.70, 1.0]],
     [at("certificates"), [0.5, 0.18, 0.42]], [at("certificates", 1), [0.5, 0.18, 0.42]], [at("skills"), [0.60, 0.32, 0.56]], [at("skills", 1), [0.60, 0.32, 0.56]],
@@ -170,8 +176,10 @@ export function createScript(stage) {
     // the black hole first; when the words get up to it, it steps back
     [at("contact", 0.04), [0.62, 0.34, 0.60]], [at("contact", 0.30), [0.74, 1.1, 1.7]], [at("contact", 1), [0.74, 1.1, 1.7]],
   ]);
+  // the bottom of the screen has a planet in it while the words are at the top
+  const lift = track([[cross("terminal", 0.8), 0], [at("about", 0.18), 1], [at("about", 1), 1], [cross("about", 0.6), 0]]);
   const gas = track([
-    [at("home"), 2.6], [at("layers"), 2.3], [at("job0"), 2.0], [at("education"), 1.9], [at("certificates"), 1.5], [at("skills"), 1.35], [at("projects"), 2.0], [at("hologram"), 1.6], [at("contact"), 2.1],
+    [at("home"), 2.6], [at("layers"), 2.4], [at("job0"), 2.5], [at("education"), 2.5], [at("certificates"), 2.1], [at("skills"), 2.2], [at("projects"), 2.6], [at("hologram"), 2.3], [at("contact"), 2.6],
   ]);
   const heading = track([
     [at("home"), [2.30, 0.02, 0.10]], [at("about"), [2.55, 0.05, 0.06]], [at("layers"), [2.75, 0.02, 0]], [at("job0"), [3.25, 0.08, -0.05]], [at("education"), [3.75, 0.04, 0]],
@@ -185,7 +193,7 @@ export function createScript(stage) {
   ]);
   // key x, y, z from the ship, then key, cyan rim, pink rim, surroundings
   const lamp = track([
-    [at("home"), [-9, 15, 13, 1.55, 2.8, 7.5, 0.50]], [at("terminal"), [-10, 14, 10, 1.7, 3.0, 5.0, 0.55]], [at("layers"), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]], [at("layers", 1), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]],
+    [at("home"), [-9, 15, 13, 1.9, 2.8, 5.2, 0.62]], [at("terminal"), [-10, 14, 10, 1.9, 3.0, 4.6, 0.62]], [at("layers"), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]], [at("layers", 1), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]],
     [at("job0"), [15, 12, 9, 2.3, 2.6, 3.0, 0.55]], [at("education"), [-14, 12, 14, 2.0, 2.2, 3.0, 0.60]], [cross("education", 0.4), [0, 9, 14, 1.0, 1.6, 1.6, 0.8]], [at("certificates"), [16, 9, 12, 2.4, 1.6, 3.6, 0.62]],
     [at("skills"), [-12, 12, 12, 1.9, 2.4, 3.0, 0.5]], [at("projects"), [12, 12, 10, 1.9, 2.4, 3.0, 0.5]], [at("contact"), [12, 9, 6, 1.4, 2.6, 5.0, 0.42]],
   ]);
@@ -251,9 +259,9 @@ export function createScript(stage) {
 
     // --- light ---
     const rise = ramp(intro, 0.0, 1);
-    const dawn = 1 - ramp(t, 1.5, 2.2);
+    const dawn = 1 - ramp(t, 1.62, 2.3);
     if (dawn > 0) {
-      const yaw = (tall ? 9 : 21) * DEG;
+      const yaw = (tall ? 6.5 : 21) * DEG;
       const lift = lerp(-15.5, tall ? -7.2 : -6.4, rise) * DEG + ramp(t, 0, 1) * 5 * DEG;
       sun.set(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), -Math.cos(yaw) * Math.cos(lift));
     } else sun.set(0, 0, 0);
@@ -266,10 +274,6 @@ export function createScript(stage) {
     // --- places ---
     const showWorld = t < at("layers", 0.05);
     stage.world.group.visible = showWorld;
-    if (showWorld) {
-      stage.world.group.rotation.y = time * 0.0016;
-      stage.world.update(time, sun, wake);
-    }
 
     // --- ship ---
     const s = ship(t);
@@ -327,12 +331,16 @@ export function createScript(stage) {
     lights.rimA.intensity = l[4] * wake;
     lights.rimB.position.copy(target).addScaledVector(sun, 30);
     lights.rimB.intensity = l[5] * lerp(0.1, 1, rise);
-    lights.rimB.color.setRGB(1.0, 0.36, 0.66);
+    lights.rimB.color.setRGB(1.0, 0.66, 0.80);
     stage.scene.environmentIntensity = l[6] * lerp(0.2, 1, wake);
 
     dolly.updateMatrixWorld();
     camera.updateMatrixWorld();
     camera.getWorldPosition(eye);
+    if (showWorld) {
+      stage.world.group.position.set(...world[tall ? 1 : 0](t));
+      stage.world.update(time, sun, wake, eye);
+    }
 
     // --- what the paint has to look at ---
     if (S) {
@@ -438,13 +446,13 @@ export function createScript(stage) {
     const most = 24 + warp * 60 + hyper * 44;
     if (len > most) trail.multiplyScalar(most / len);
     const h = heading(t);
-    const lit = showWorld ? 1 - ramp(t, 1.5, 2.1) : 0;
+    const lit = showWorld ? 1 - ramp(t, 1.62, 2.1) : 0;
     sky.update({
       time, dt, camera, trail, tint: a, px: stage.px, sun,
       yaw: h[0], pitch: h[1], roll: h[2], sunGain: lit,
       gas: gas(t) * lerp(0.35, 1, wake) * (1 - warp * 0.7) * (1 - hyper * 0.6),
       dustGain: (0.55 + push * 1.4 + warp * 4 + hyper * 3.6) * (1 - ramp(t, at("projects"), at("projects", 0.1)) * (1 - ramp(t, at("projects", 0.9), at("projects", 1))) * 0.5),
-      starGain: lerp(0.4, 1, wake) * (1 - warp * 0.6), tintAmount: 0.10,
+      starGain: lerp(0.4, 1, wake) * (1 - warp * 0.6), tintAmount: 0.05,
     });
 
     // --- grade ---
@@ -467,24 +475,22 @@ export function createScript(stage) {
     else if (flash > 0) u.uFlashTint.value.copy(stage.flight.tint);
     const sc = (tall ? scrimTall : scrimWide)(t);
     const quiet = 1 - warp * 0.8;
+    u.uLift.value.z = tall ? 0 : lift(t) * 0.8;
     u.uScrimAmount.value = sc[0] * quiet;
     if (tall && t < at("terminal", 0.2)) {
       // the first screen of a phone is the other way up: words above, ship below
       const flip = 1 - ramp(t, at("home", 0.9), at("terminal", 0.2));
-      u.uScrim.value.set(0, -1, -0.62, -0.26);
-      u.uScrimAmount.value = 0.62 * flip * quiet;
+      u.uScrim.value.set(0, -1, -0.56, -0.24);
+      u.uScrimAmount.value = 0.74 * flip * quiet;
     } else if (tall) u.uScrim.value.set(0, 1, sc[1], sc[2]);
     else u.uScrim.value.set(1, 0, sc[1], sc[2]);
+
+    sky.words(u.uScrim.value, u.uScrimAmount.value);
 
     proj.copy(sun).multiplyScalar(3000).add(eye).project(camera);
     let glare = 0;
     if (proj.z < 1 && lit > 0) {
-      const c = stage.world.group.position;
-      tmp.set(c.x - eye.x, c.y - eye.y, c.z - eye.z);
-      const dist = tmp.length();
-      const ang = Math.acos(clamp(tmp.normalize().dot(sun), -1, 1));
-      glare = ramp(ang - Math.asin(Math.min(1, stage.world.radius / dist)), -0.012, 0.03) * lit;
-      glare *= 1 - ramp(Math.max(Math.abs(proj.x), Math.abs(proj.y)), 1.0, 1.5);
+      glare = lit * (1 - ramp(Math.max(Math.abs(proj.x), Math.abs(proj.y)), 0.96, 1.0));
     }
     u.uSun.value.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5, glare);
 

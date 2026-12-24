@@ -16,11 +16,11 @@ import { heaven, HEAVEN } from "./sky.js";
 // base, what it turns into at a flat angle, then how rough, how metallic, how
 // much flake and how far it turns
 export const PAINTS = {
-  pearl: { hull: [0xa7aec6, 0xff8fd2, 0.34, 0.90, 0.5, 0.50], accent: [0xff0f86, 0x7a1cff, 0.32, 0.62, 0.8, 0.7] },
-  cyclamen: { hull: [0xd20a78, 0x4a1cff, 0.30, 0.82, 0.9, 0.75], accent: [0x0b0d18, 0x5a6cff, 0.30, 0.6, 0.6, 0.5] },
-  midnight: { hull: [0x0e1530, 0x1f7dff, 0.30, 0.72, 1.0, 0.65], accent: [0xff1f94, 0x8a2cff, 0.32, 0.6, 0.8, 0.7] },
-  mercury: { hull: [0xe4e8f2, 0xa8dcff, 0.07, 1.0, 0.0, 0.35], accent: [0x00c2f0, 0x7a3cff, 0.2, 0.7, 0.4, 0.7] },
-  aurora: { hull: [0x0a7f86, 0x9a1cff, 0.28, 0.86, 0.9, 0.95], accent: [0x080a14, 0x32e0ff, 0.3, 0.6, 0.6, 0.6] },
+  pearl: { hull: [0xa7aec6, 0xff8fd2, 0.34, 0.90, 0.5, 0.50], accent: [0xff0f86, 0x7a1cff, 0.32, 0.62, 0.8, 0.7], ink: [0x11131f, 0xff0f86] },
+  cyclamen: { hull: [0xd20a78, 0x4a1cff, 0.30, 0.82, 0.9, 0.75], accent: [0x0b0d18, 0x5a6cff, 0.30, 0.6, 0.6, 0.5], ink: [0xf4e9f4, 0x0b0d18] },
+  midnight: { hull: [0x0e1530, 0x1f7dff, 0.30, 0.72, 1.0, 0.65], accent: [0xff1f94, 0x8a2cff, 0.32, 0.6, 0.8, 0.7], ink: [0xd5def2, 0xff1f94] },
+  mercury: { hull: [0xe4e8f2, 0xa8dcff, 0.07, 1.0, 0.0, 0.35], accent: [0x00c2f0, 0x7a3cff, 0.2, 0.7, 0.4, 0.7], ink: [0x0b0d18, 0x0090c4] },
+  aurora: { hull: [0x0a7f86, 0x9a1cff, 0.28, 0.86, 0.9, 0.95], accent: [0x080a14, 0x32e0ff, 0.3, 0.6, 0.6, 0.6], ink: [0xe6fff6, 0x080a14] },
 };
 
 export const around = {
@@ -68,12 +68,15 @@ export const MIRROR = /* glsl */ `
       c += aHoopTint * step(0.0, t) * exp(-d * d * 0.42) * 1.0;
     }
     vec3 box = vec3(0.0);
-    // one long tube from nose to tail, one across, one low on each side
-    box += vec3(0.92, 0.96, 1.0) * 5.5 * lampAt(r, vec3(-0.55, 0.835, 0.0), vec3(0.835, 0.55, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.075, 1.9), vec2(0.35, 0.5) + blur);
-    box += vec3(0.95, 0.94, 1.0) * 3.2 * lampAt(r, vec3(0.0, 0.94, 0.34), vec3(1.0, 0.0, 0.0), vec3(0.0, 0.34, -0.94), vec2(0.62, 0.085), vec2(0.35, 0.5) + blur);
-    box += vec3(0.0, 0.62, 1.0) * 3.4 * lampAt(r, vec3(-0.985, 0.17, 0.0), vec3(0.17, 0.985, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
-    box += vec3(1.0, 0.10, 0.52) * 3.4 * lampAt(r, vec3(0.99, 0.13, 0.0), vec3(0.13, 0.99, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
-    box += vec3(1.0, 0.86, 0.94) * 2.6 * lampAt(r, vec3(0.0, 0.30, 0.954), vec3(1.0, 0.0, 0.0), vec3(0.0, 0.954, -0.30), vec2(0.70, 0.045), vec2(0.3, 0.6) + blur);
+    // A deck seen at a flat angle looks at what is behind it, so that is where the
+    // big one hangs: brightest along its upper edge, gone before the horizon.
+    float bank = lampAt(r, vec3(-0.10, 0.52, -0.848), vec3(0.993, 0.0, -0.117), vec3(-0.061, 0.854, 0.516), vec2(1.15, 0.42), vec2(0.55, 0.42) + blur);
+    box += vec3(0.90, 0.93, 1.0) * 2.3 * bank * smoothstep(0.12, 0.80, r.y + 0.10);
+    // one long tube from nose to tail, one low on each side, one behind the camera
+    box += vec3(0.94, 0.97, 1.0) * 5.0 * lampAt(r, vec3(-0.55, 0.835, 0.0), vec3(0.835, 0.55, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.085, 1.9), vec2(0.45, 0.5) + blur);
+    box += vec3(0.0, 0.62, 1.0) * 3.0 * lampAt(r, vec3(-0.985, 0.17, 0.0), vec3(0.17, 0.985, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
+    box += vec3(1.0, 0.10, 0.52) * 3.0 * lampAt(r, vec3(0.99, 0.13, 0.0), vec3(0.13, 0.99, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
+    box += vec3(1.0, 0.90, 0.96) * 2.6 * lampAt(r, vec3(0.0, 0.30, 0.954), vec3(1.0, 0.0, 0.0), vec3(0.0, 0.954, -0.30), vec2(0.70, 0.050), vec2(0.4, 0.6) + blur);
     c += box * aStudio * studio;
     if (aLamp.w > 0.0) {
       float k = max(dot(r, aLamp.xyz), 0.0);
@@ -86,6 +89,9 @@ export const MIRROR = /* glsl */ `
 // Everything a pixel of the hull needs to know about where it is on the hull.
 const VERT_PARS = /* glsl */ `
   attribute vec3 aAt;
+  #ifdef MARKS
+    attribute vec2 aSheet; attribute float aInk; varying vec2 vSheet; varying float vInk;
+  #endif
   #ifndef USE_COLOR
     #ifndef USE_COLOR_ALPHA
       attribute vec3 color;
@@ -95,23 +101,26 @@ const VERT_PARS = /* glsl */ `
 `;
 const VERT_MAIN = /* glsl */ `
   vMask = color.rgb; vAt = aAt; vAtN = normal;
+  #ifdef MARKS
+    vSheet = aSheet; vInk = aInk;
+  #endif
   vEx = normalMatrix * vec3(1.0, 0.0, 0.0); vEy = normalMatrix * vec3(0.0, 1.0, 0.0); vEz = normalMatrix * vec3(0.0, 0.0, 1.0);
 `;
 
 export function lacquer(grain, options = {}) {
   const {
     color = 0xffffff, flip = color, flop = 0, roughness = 0.36, metalness = 0.5, coat = 1, coatRoughness = 0.03, env = 1, flakes = 0, weave = 0, heat = false, ribs = 0,
-    livery = null, peel = 1, occlusion = 1, side = THREE.FrontSide, wave = null,
+    marks = null, peel = 1, occlusion = 1, side = THREE.FrontSide, wave = null,
   } = options;
   const m = new THREE.MeshPhysicalMaterial({ color, roughness, metalness, envMapIntensity: env, clearcoat: coat, clearcoatRoughness: coatRoughness, side });
   const u = {
     tGrain: { value: grain }, uFlip: { value: new THREE.Color(flip) }, uKind: { value: new THREE.Vector2(flakes, flop) }, uPeel: { value: peel }, uOcc: { value: occlusion },
     ...(wave ? { uWave: wave, uNew: { value: new THREE.Color(color) }, uNewFlip: { value: new THREE.Color(flip) }, uNewKind: { value: new THREE.Vector4(roughness, metalness, flakes, flop) } } : {}),
-    ...(livery ? { tLivery: livery.map, uInk: livery.ink } : {}),
+    ...(marks ? { tMarks: { value: marks }, uSecond: { value: new THREE.Color(color) }, uNewSecond: { value: new THREE.Color(color) }, uLit: { value: new THREE.Color(0x9fe9ff) } } : {}),
     ...heaven, ...around,
   };
   m.userData.u = u;
-  m.defines = { ...m.defines, ...(weave ? { WEAVE: weave.toFixed(1) } : {}), ...(heat ? { HEAT: 1 } : {}), ...(ribs ? { RIBS: ribs.toFixed(1) } : {}), ...(livery ? { LIVERY: 1 } : {}), ...(wave ? { REPAINT: 1 } : {}) };
+  m.defines = { ...m.defines, ...(weave ? { WEAVE: weave.toFixed(1) } : {}), ...(heat ? { HEAT: 1 } : {}), ...(ribs ? { RIBS: ribs.toFixed(1) } : {}), ...(marks ? { MARKS: 1 } : {}), ...(wave ? { REPAINT: 1 } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
@@ -129,8 +138,8 @@ export function lacquer(grain, options = {}) {
           uniform float uWave; uniform vec3 uNew, uNewFlip; uniform vec4 uNewKind;
           float fresh, front;
         #endif
-        #ifdef LIVERY
-          uniform sampler2D tLivery; uniform vec3 uInk;
+        #ifdef MARKS
+          uniform sampler2D tMarks; uniform vec3 uSecond, uNewSecond, uLit; varying vec2 vSheet; varying float vInk;
         #endif
         ${HEAVEN}
         ${MIRROR}
@@ -148,6 +157,20 @@ export function lacquer(grain, options = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, uNew, fresh);
           flipTo = mix(flipTo, uNewFlip, fresh);
           flakes = mix(flakes, uNewKind.z, fresh); flop = mix(flop, uNewKind.w, fresh);
+        #endif
+        #ifdef MARKS
+          float edge = texture2D(tMarks, vSheet).r, soft = clamp(fwidth(edge) * 0.72, 0.004, 0.40);
+          float letter = smoothstep(0.5 - soft, 0.5 + soft, edge);
+          if (letter < 0.004) discard;
+          diffuseColor.a = letter;
+          vec3 second = uSecond;
+          #ifdef REPAINT
+            second = mix(second, uNewSecond, fresh);
+          #endif
+          float stripe = (1.0 - vSheet.y) * 1024.0 - 926.0;
+          vec3 flag = stripe < 29.3 ? vec3(0.86) : (stripe < 58.7 ? vec3(0.0, 0.30, 0.13) : vec3(0.62, 0.012, 0.02));
+          diffuseColor.rgb = vInk < 0.5 ? diffuseColor.rgb : (vInk < 1.5 ? second : (vInk < 2.5 ? vec3(0.50, 0.54, 0.68) : (vInk > 3.5 && vInk < 4.5 ? flag : vec3(0.02))));
+          flipTo = diffuseColor.rgb;
         #endif`
       )
       .replace(
@@ -163,6 +186,13 @@ export function lacquer(grain, options = {}) {
         #ifdef REPAINT
           metalnessFactor = mix(metalnessFactor, uNewKind.y, fresh);
           totalEmissiveRadiance += (uNewFlip + 0.25) * front * 2.4;
+        #endif
+        #ifdef MARKS
+          metalnessFactor = 0.0;
+          // letters cut through the skin, with a tube of light behind them
+          float tube = 0.55 + 2.1 * smoothstep(0.50, 0.86, edge);
+          if (vInk > 2.5 && vInk < 3.5) totalEmissiveRadiance += uLit * tube;
+          else if (vInk > 4.5) totalEmissiveRadiance += (second + vec3(0.05, 0.02, 0.05)) * tube * 1.5;
         #endif`
       )
       .replace(
@@ -180,16 +210,6 @@ export function lacquer(grain, options = {}) {
         coatBlur = 0.25;
         float facing = clamp(dot(coatN, look), 0.0, 1.0);
         diffuseColor.rgb *= 0.965 + 0.07 * vMask.g;
-        #ifdef LIVERY
-          vec2 plan = vec2(abs(vAt.x) / 8.2 + (vAtN.y < 0.0 ? 0.5 : 0.0), (vAt.z + 5.0) / 9.2);
-          vec4 ink = texture2D(tLivery, plan);
-          vec2 px = vec2(1.0 / 1856.0, 0.0), py = vec2(0.0, 1.0 / 2048.0);
-          vec2 dent = vec2(texture2D(tLivery, plan + px).g - texture2D(tLivery, plan - px).g, texture2D(tLivery, plan + py).g - texture2D(tLivery, plan - py).g);
-          dent.x *= sign(vAt.x);
-          coatN = normalize(coatN - (vEx * dent.x + vEz * dent.y) * 0.55);
-          normal = normalize(normal - (vEx * dent.x + vEz * dent.y) * 0.55);
-          diffuseColor.rgb = mix(uInk, diffuseColor.rgb, ink.r);
-        #endif
         #ifdef WEAVE
         {
           vec2 q = on * WEAVE;
@@ -271,7 +291,14 @@ export function lacquer(grain, options = {}) {
         #endif`
       );
   };
-  m.customProgramCacheKey = () => `lacquer-${weave}-${heat}-${ribs}-${!!livery}-${!!wave}-${side}`;
+  m.customProgramCacheKey = () => `lacquer-${weave}-${heat}-${ribs}-${!!marks}-${!!wave}-${side}`;
+  if (marks) {
+    m.transparent = true;
+    m.depthWrite = false;
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -2;
+    m.polygonOffsetUnits = -2;
+  }
   return m;
 }
 
@@ -280,6 +307,7 @@ export function resprays(parts, wave) {
   let to = null;
   const put = (m, [color, flip, rough, metal, flakes, flop]) => {
     m.color.set(color);
+    if (m.defines.MARKS) return void m.userData.u.uSecond.value.set(flip);
     m.roughness = rough;
     m.metalness = metal;
     m.userData.u.uFlip.value.set(flip);
@@ -288,6 +316,7 @@ export function resprays(parts, wave) {
   const next = (m, [color, flip, rough, metal, flakes, flop]) => {
     const u = m.userData.u;
     u.uNew.value.set(color);
+    if (m.defines.MARKS) return void u.uNewSecond.value.set(flip);
     u.uNewFlip.value.set(flip);
     u.uNewKind.value.set(rough, metal, flakes, flop);
   };
