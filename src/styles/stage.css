@@ -311,6 +311,9 @@
 .school .edu-grid {
   margin-top: 28px;
 }
+.edu-grid > :first-child:nth-last-child(odd) {
+  grid-column: 1 / -1;
+}
 .edu-card .chip-row {
   margin-top: 0;
 }
@@ -398,10 +401,15 @@
   width: min(600px, 47%);
 }
 .term-note {
+  width: fit-content;
   margin: 0 0 14px;
+  padding: 7px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 14px;
+  background: var(--ink);
   font-family: "JetBrains Mono", monospace;
   font-size: var(--text-xs);
-  color: #cdd5ec;
+  color: #d9dff1;
 }
 .act-term .hero-term {
   transform: perspective(1500px) rotateY(-11deg) rotateX(3deg);

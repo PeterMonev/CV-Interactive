@@ -653,7 +653,8 @@
         text-wrap: balance; margin: 0 0 22px;
       }
       .grad-text {
-        background: linear-gradient(90deg, var(--cyan), var(--magenta), var(--violet), var(--cyan));
+        /* lighter than the accents themselves: the sky behind it is made of them */
+        background: linear-gradient(90deg, #22e8ff, #ff6bd6, #b09bff, #22e8ff);
         background-size: 300% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
         animation: gradientShift 7s linear infinite;
       }
@@ -702,8 +703,8 @@
       .btn-primary:active { transform: translateY(0); }
 
       .btn-ghost {
-        background: linear-gradient(160deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
-        border-color: rgba(0,229,255,0.18); color: var(--text);
+        background: linear-gradient(160deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02)), rgba(8,10,26,0.62);
+        border-color: rgba(0,229,255,0.24); color: var(--text);
         box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
       }
       .btn-ghost:hover {
@@ -1383,8 +1384,11 @@
         .cs-toggle { padding: 18px; }
         .lang-btn { padding: 5px 8px; font-size: var(--text-2xs); }
         .stats { grid-template-columns: repeat(2, 1fr); }
-        .edu-grid { grid-template-columns: 1fr; }
+        /* minmax, or the longest date decides how wide the cards are and pushes
+           them off the right edge */
+        .edu-grid { grid-template-columns: minmax(0, 1fr); }
         .edu-card-top { flex-wrap: wrap; }
+        .edu-period { white-space: normal; }
         .skills-grid { grid-template-columns: 1fr; }
         .flip-grid { grid-template-columns: 1fr; }
         /* At one column the ratio would make a 352px card 533px tall. A flat

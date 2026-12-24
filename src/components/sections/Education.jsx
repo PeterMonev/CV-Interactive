@@ -6,9 +6,14 @@ import { ScrambleHeading } from "../ui/ScrambleHeading.jsx";
 import { EDUCATION } from "../../data/education.js";
 import { useLang, useTx } from "../../i18n/index.jsx";
 
-// One accent per entry, cycling the site palette. Four identical cards read as
-// a table of contents; four that each carry a colour read as a set.
+// One accent per entry, cycling the site palette. Identical cards read as a table
+// of contents; cards that each carry a colour read as a set.
 const EDU_ACCENTS = ["#00e5ff", "#8b5cf6", "#ff3ec9", "#5eead4"];
+
+// Two to a row. When the number is odd the newest one has a row to itself, which
+// is where the eye starts anyway.
+const ODD = EDUCATION.length % 2;
+const onRight = (i) => i > 0 && (i + ODD) % 2 === 1;
 
 export function Education() {
   const { t } = useLang();
@@ -27,7 +32,7 @@ export function Education() {
 
           <div className="edu-grid">
             {EDUCATION.map((ed, i) => (
-              <Fly lag={(i % 2) * 0.06} side={i % 2 ? 1 : -1} key={i}>
+              <Fly lag={onRight(i) ? 0.06 : 0} side={onRight(i) ? 1 : -1} key={i}>
                 <div
                   className="edu-card"
                   style={{ "--accent": EDU_ACCENTS[i % EDU_ACCENTS.length] }}
