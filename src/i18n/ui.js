@@ -24,7 +24,7 @@ export const UI = {
       skip: "Skip to content",
     },
     hero: {
-      eyebrow: "Junior Full-Stack Web Developer",
+      eyebrow: "Full-Stack Web Developer",
       titleLead: "From the browser",
       titleAccent: "to the database",
       titleTail: "— and everything in between.",
@@ -121,7 +121,7 @@ export const UI = {
     },
     contact: {
       eyebrow: "Let's talk",
-      heading: "Open to junior full-stack roles.",
+      heading: "Open to full-stack roles.",
       lead: "Sofia-based, comfortable remote. If there's a team that needs someone who ships, learns fast, and sweats the details, I'd like to hear from you.",
       email: "Email",
       phone: "Phone",
@@ -175,7 +175,7 @@ export const UI = {
       skip: "Към съдържанието",
     },
     hero: {
-      eyebrow: "Junior Full-Stack Web Developer",
+      eyebrow: "Full-Stack Web Developer",
       titleLead: "От браузъра",
       titleAccent: "до базата данни",
       titleTail: "— и всичко помежду им.",
@@ -272,7 +272,7 @@ export const UI = {
     },
     contact: {
       eyebrow: "Да поговорим",
-      heading: "Отворен съм за junior full-stack позиции.",
+      heading: "Отворен съм за full-stack позиции.",
       lead: "Базиран в София, работя спокойно и дистанционно. Ако има екип, на който му трябва човек, който доставя, учи бързо и внимава за детайлите — пишете ми.",
       email: "Имейл",
       phone: "Телефон",

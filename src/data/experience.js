@@ -3,8 +3,8 @@
 export const EXPERIENCE = [
   {
     role: {
-      en: "Junior Full-Stack Web Developer",
-      bg: "Junior Full-Stack Web Developer",
+      en: "Full-Stack Web Developer",
+      bg: "Full-Stack Web Developer",
     },
     company: "Megaparts",
     period: { en: "Jun 2023 — Oct 2024", bg: "юни 2023 — окт 2024" },

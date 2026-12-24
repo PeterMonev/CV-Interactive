@@ -2,7 +2,7 @@
 
 **Live:** https://peter-monev-cv-interactive.vercel.app/
 
-![Peter Monev — Junior Full-Stack Web Developer](public/og-image.png)
+![Peter Monev — Full-Stack Web Developer](public/og-image.png)
 
 ![A tour of the site](docs/demo.gif)
 

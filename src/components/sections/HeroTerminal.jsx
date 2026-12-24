@@ -178,7 +178,7 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
       }
       if (word === "about") {
         printLines([
-          "Junior full-stack developer based in Sofia.",
+          "Full-stack developer based in Sofia.",
           "SoftUni diplomas in front-end JavaScript and back-end C#.",
           "A year and a half of production PHP (Laravel) and JavaScript.",
         ]);
@@ -190,7 +190,7 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
       }
       if (word === "experience") {
         printLines([
-          "Megaparts — Junior Full-Stack Developer (2023–2024)",
+          "Megaparts — Full-Stack Developer (2023–2024)",
           "PHP/Laravel, JavaScript, MySQL, Git",
         ]);
         return;

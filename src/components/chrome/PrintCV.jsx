@@ -8,7 +8,7 @@ export function PrintCV() {
   return (
     <div className="print-fallback" aria-hidden="true">
       <h1>Peter Monev</h1>
-      <p className="print-fallback-role">Junior Full-Stack Web Developer</p>
+      <p className="print-fallback-role">Full-Stack Web Developer</p>
       <p>
         This is an interactive résumé and does not print well. The full CV is
         sent on request.

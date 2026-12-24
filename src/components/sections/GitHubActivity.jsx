@@ -3,7 +3,7 @@ import { Github } from "lucide-react";
 import { fetchActivity, relativeTime, ACTIVITY_DAYS } from "../../utils/github.js";
 import { useLang } from "../../i18n/index.jsx";
 
-// Answers the one question a recruiter has about a junior that a CV cannot:
+// Answers the one question a recruiter has about a developer that a CV cannot:
 // is this person writing code right now. If GitHub is unreachable or the hourly
 // limit is spent, the block renders nothing at all — an empty space beats a
 // broken panel on a page whose whole job is to make an impression.
