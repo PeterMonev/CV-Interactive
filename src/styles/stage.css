@@ -7,7 +7,10 @@
 
 .cv-root {
   background: #05060f;
-  --ink: rgba(8, 10, 26, 0.74);
+  --ink: rgba(8, 10, 26, 0.84);
+  /* What letters stand on when they stand on nothing: a pool of the dark that
+     follows their outline, so the scene can be as bright as it likes. */
+  --halo: 0 0 3px rgba(5, 6, 15, 0.85), 0 1px 12px rgba(5, 6, 15, 0.8), 0 0 32px rgba(5, 6, 15, 0.7);
 }
 
 .stage {
@@ -56,7 +59,18 @@
 }
 .title-card .lead {
   max-width: 46ch;
-  color: #b7c0dc;
+  color: #cdd5ec;
+}
+.h2,
+.lead,
+.hero-sub,
+.scroll-cue,
+.term-note,
+.act-no,
+.act-text,
+.rail-stop,
+.filter-hint {
+  text-shadow: var(--halo);
 }
 /* scroll with nothing on it: the scene has the screen to itself */
 .run {
@@ -128,10 +142,10 @@
   font-family: "JetBrains Mono", monospace;
   font-size: var(--text-xs);
   letter-spacing: 0.08em;
-  color: #aab4d2;
+  color: #c6cfe8;
 }
 .act-no b {
-  color: var(--accent, var(--cyan));
+  color: color-mix(in srgb, var(--accent, #00e5ff) 70%, #fff);
   font-weight: 600;
 }
 .act-title {
@@ -143,7 +157,7 @@
   letter-spacing: -0.035em;
   text-wrap: balance;
   color: #fff;
-  text-shadow: 0 0 46px color-mix(in srgb, var(--accent, #00e5ff) 45%, transparent);
+  text-shadow: var(--halo), 0 0 46px color-mix(in srgb, var(--accent, #00e5ff) 45%, transparent);
 }
 .act-title-sm {
   font-size: clamp(30px, 3.5vw, 48px);
@@ -154,7 +168,7 @@
   max-width: 42ch;
   font-size: var(--text-lg);
   line-height: 1.6;
-  color: #c3cbe4;
+  color: #d9dff1;
   text-wrap: pretty;
 }
 .act-beam .act-text {
@@ -189,7 +203,7 @@
   text-align: left;
   font-family: "JetBrains Mono", monospace;
   font-size: var(--text-2xs) !important;
-  color: #8d97b5;
+  color: #b7c0dc;
   white-space: nowrap;
   transition: color 0.3s ease;
 }
@@ -329,7 +343,7 @@
   letter-spacing: -0.036em;
 }
 .hero .hero-sub {
-  color: #b7c0dc;
+  color: #cdd5ec;
 }
 .word {
   display: inline-block;
@@ -366,7 +380,7 @@
   gap: 9px;
   font-family: "JetBrains Mono", monospace;
   font-size: var(--text-xs);
-  color: #b7c0dc;
+  color: #cdd5ec;
 }
 .scroll-cue svg {
   color: var(--cyan);
@@ -387,7 +401,7 @@
   margin: 0 0 14px;
   font-family: "JetBrains Mono", monospace;
   font-size: var(--text-xs);
-  color: #b7c0dc;
+  color: #cdd5ec;
 }
 .act-term .hero-term {
   transform: perspective(1500px) rotateY(-11deg) rotateX(3deg);
@@ -408,7 +422,7 @@
   padding: 22px 24px 20px;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.13);
-  background: linear-gradient(150deg, rgba(0, 229, 255, 0.12), transparent 46%), rgba(7, 9, 24, 0.8);
+  background: linear-gradient(150deg, rgba(0, 229, 255, 0.10), transparent 46%), rgba(7, 9, 24, 0.88);
 }
 .cert-deck > * {
   align-self: end;
@@ -429,7 +443,7 @@
   gap: 7px;
   font-family: "JetBrains Mono", monospace;
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent, #00e5ff) 62%, #fff);
 }
 .cv-root .cert-open:hover {
   text-decoration: underline;
@@ -460,7 +474,7 @@
   background: none;
   border: none;
   font-size: var(--text-xs) !important;
-  color: #aab4d2;
+  color: #c6cfe8;
 }
 .cert-all:hover {
   color: #fff;
@@ -527,12 +541,12 @@
 .zone .timeline-company,
 .zone .edu-school,
 .zone .stat-label {
-  color: #b7c0dc;
+  color: #cdd5ec;
 }
 .hero-term {
   background:
-    radial-gradient(120% 90% at 0% 0%, rgba(0, 229, 255, 0.12), transparent 58%),
-    rgba(7, 9, 24, 0.86);
+    radial-gradient(120% 90% at 0% 0%, rgba(0, 229, 255, 0.10), transparent 58%),
+    rgba(7, 9, 24, 0.92);
   backdrop-filter: none;
 }
 .photo-badge,
@@ -649,7 +663,7 @@
   }
   .act-beam .act-text {
     font-size: var(--text-sm);
-    line-height: 1.55;
+    line-height: 1.5;
   }
   .act-no {
     margin-bottom: 10px;

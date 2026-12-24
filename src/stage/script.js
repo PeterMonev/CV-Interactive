@@ -3,6 +3,7 @@ import { track, colorTrack, ramp, gate, clamp, lerp } from "./timeline.js";
 import { TRACKS, at, cross, stop, createRoute, HOLE_Z, GATE_AT } from "./route.js";
 import { LAYERS, layerWindow } from "./tracks.js";
 import { getAnchor } from "./copy.js";
+import { around } from "./paint.js";
 import { onContactState } from "../utils/contactSignal.js";
 
 // The shot list. Every number that decides what the visitor is looking at is
@@ -84,13 +85,13 @@ function shipTrack(tall, aspect) {
     [at("about"), [5.0, -8.6, -40, -10, 8, 12]],
     [at("about", 0.6), [9.5, -8.0, -36, 14, 8, 6]],
     [at("about", 1), [7.0, -4.6, -31, 38, 6, 14]],
-    [L(0.03), aim("whole", 18, 0.20, 0.04, 62, 6, 24, F, aspect)],
-    [L(0.22), aim("whole", 21.5, 0.20, 0.05, 76, 5, 30, F, aspect)],
+    [L(0.03), aim("whole", 21, 0.32, 0.04, 60, 10, 24, F, aspect)],
+    [L(0.22), aim("whole", 25.5, 0.36, 0.05, 72, 15, 30, F, aspect)],
     [L(mid(0)), aim("nose", 6.9, 0.40, 0.02, 34, 7, 14, F, aspect)],
     [L(mid(1)), aim("bus", 4.9, 0.40, 0.0, 56, 5, 26, F, aspect)],
-    [L(mid(2)), aim("core", 3.7, 0.40, 0.0, 80, 3, 30, F, aspect)],
-    [L(mid(3)), aim("data", 5.0, 0.40, 0.0, 122, 5, 22, F, aspect)],
-    [L(1), aim("whole", 19, 0.24, 0.02, 60, 8, 6, F, aspect)],
+    [L(mid(2)), aim("core", 4.0, 0.47, 0.0, 80, 3, 30, F, aspect)],
+    [L(mid(3)), aim("data", 5.4, 0.49, 0.0, 122, 5, 22, F, aspect)],
+    [L(1), aim("whole", 20, 0.34, 0.02, 58, 9, 6, F, aspect)],
     [at("job0"), [4.4, -2.2, -21, 10, 9, -8]],
     [at("job0", 0.6), [5.0, -2.4, -22, -8, 8, 7]],
     [4 + GATE_AT, [0, -1.3, -16, 0, 4, 0]],
@@ -154,10 +155,10 @@ export function createScript(stage) {
   // darkness behind the words: amount, where it starts to lift, where it is gone
   const scrimWide = track([
     [at("home"), [0.60, 0.14, 0.62]], [at("home", 1), [0.45, 0.10, 0.62]], [at("terminal", 0.3), [0.10, 0.1, 0.6]], [at("about"), [0.62, 1.2, 1.9]], [at("about", 1), [0.62, 1.0, 1.7]],
-    [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.30, 0.60]], [at("layers", 0.90), [0.95, 0.30, 0.60]], [at("layers", 1), [0.66, 0.12, 0.52]], [at("job0"), [0.70, 0.30, 0.66]], [at("job2", 1), [0.70, 0.30, 0.66]],
+    [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.38, 0.64]], [at("layers", 0.90), [0.95, 0.38, 0.64]], [at("layers", 1), [0.72, 0.20, 0.56]], [at("job0"), [0.70, 0.30, 0.66]], [at("job2", 1), [0.70, 0.30, 0.66]],
     [at("education"), [0.72, 0.42, 0.86]], [at("education", 1), [0.72, 0.42, 0.86]], [at("certificates"), [0.40, 0.05, 0.46]], [at("certificates", 1), [0.40, 0.05, 0.46]],
     [at("skills"), [0.62, 0.12, 0.50]], [at("skills", 1), [0.62, 0.12, 0.50]], [at("projects"), [0.66, 1.4, 2.2]], [at("projects", 1), [0.66, 1.4, 2.2]],
-    [at("hologram"), [0.48, 0.02, 0.44]], [at("hologram", 1), [0.48, 0.02, 0.44]], [at("contact"), [0.66, 0.30, 0.80]],
+    [at("hologram"), [0.48, 0.02, 0.44]], [at("hologram", 1), [0.48, 0.02, 0.44]], [at("contact"), [0.78, 0.40, 0.84]],
   ]);
   // on a phone the words are at the bottom, so the direction is up
   const scrimTall = track([
@@ -197,6 +198,9 @@ export function createScript(stage) {
   const eye = new THREE.Vector3();
   const e = new THREE.Euler(0, 0, 0, "YXZ");
   const tmp = new THREE.Vector3();
+  const here = new THREE.Vector3();
+  const a_ = new THREE.Color(1, 1, 1);
+  const aside = {};
   let first = true;
   let push = 0;
   let bank = 0;
@@ -298,7 +302,12 @@ export function createScript(stage) {
       S.root.quaternion.setFromEuler(e);
       const k = open(t);
       const q = clamp((t - at("layers")) / 0.8);
-      S.open(k, gate(q, 0.23, 0.31, 0.88, 0.95));
+      const home = 1 - ramp(q, 0.87, 0.97);
+      const past = (i) => ramp(q, layerWindow(i)[1] - 0.035, layerWindow(i)[1] + 0.035) * home;
+      aside.nose = past(0);
+      aside.bus = past(1);
+      aside.core = aside.gima = aside.gimb = aside.gimc = past(2);
+      S.open(k, gate(q, 0.23, 0.31, 0.86, 0.97), aside);
       const on = (i) => {
         const [a, b] = layerWindow(i);
         return k * gate(q, a, a + 0.03, b - 0.03, b);
@@ -324,6 +333,48 @@ export function createScript(stage) {
     dolly.updateMatrixWorld();
     camera.updateMatrixWorld();
     camera.getWorldPosition(eye);
+
+    // --- what the paint has to look at ---
+    if (S) {
+      S.root.getWorldPosition(here);
+      around.aCam.value.copy(eye);
+      const ball = around.aBall.value;
+      const see = (at3, r, tint, rim) => {
+        tmp.copy(at3).sub(here);
+        const far = tmp.length();
+        tmp.divideScalar(far);
+        ball.set(tmp.x, tmp.y, tmp.z, Math.sqrt(1 - Math.min(0.96, (r / far) ** 2)));
+        around.aBallTint.value.setRGB(...tint);
+        around.aBallRim.value.setRGB(...rim);
+      };
+      ball.w = 2;
+      if (showWorld) see(stage.world.group.position, stage.world.radius, [0.10 * wake, 0.20 * wake, 0.52 * wake], [0.75, 0.16, 0.55]);
+      else if (stage.worlds && stage.worlds.group.visible) {
+        const w = stage.worlds.nearest(here);
+        if (w) see(w.at, w.radius, w.tint, w.rim);
+      } else if (stage.orbit && stage.orbit.group.visible) see(stage.orbit.planet.position, stage.orbit.planet.radius, [0.30, 0.10, 0.26], [0.9, 0.35, 0.8]);
+      around.aBallSun.value.copy(sun);
+      around.aHoop.value.w = 0;
+      if (stage.flight && t > at("layers", 1) && t < at("education")) {
+        let near = 1e9;
+        for (let i = 0; i < 3; i++) {
+          const g = route.gate(i);
+          const far = Math.abs(g[2] - here.z);
+          if (far > near) continue;
+          near = far;
+          around.aHoop.value.set(g[0], g[1], g[2], 8.2);
+          around.aHoopTint.value.copy(stage.flight.tone(i)).multiplyScalar(3.2 * ramp(far, 120, 10));
+        }
+      }
+      // The visitor holds a lamp: it is wherever the pointer is, a little way in
+      // front of the ship.
+      tmp.set(p.sx, -p.sy, 0.5).unproject(camera).sub(eye).normalize();
+      const far = here.distanceTo(eye);
+      tmp.multiplyScalar(Math.max(2, far - 5)).add(eye).sub(here).normalize();
+      around.aLamp.value.set(tmp.x, tmp.y, tmp.z, stage.coarse ? 0 : 0.9 * wake);
+      around.aLampTint.value.copy(a_);
+      around.aStudio.value = wake;
+    }
 
     // Whatever is on its way in is there well before anybody looks for it, and
     // comes out of the sky; whatever is on its way out goes back into it.

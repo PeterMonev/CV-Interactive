@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { surface, glow } from "./surfaces.js";
+import { lacquer, canopy, lamps, resprays } from "./paint.js";
 import { NOISE3 } from "./planet.js";
 import { ONE } from "./bake.js";
 import { clamp, ramp } from "./timeline.js";
@@ -50,8 +51,9 @@ const FLARE_FRAG = /* glsl */ `
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
     float r = length(p);
-    float g = exp(-r * r * 11.0) + exp(-r * 6.0) * 0.35;
-    g += exp(-abs(p.y) * 42.0) * exp(-abs(p.x) * 3.2) * 0.55;
+    // the light itself, what the lens makes of it, and the streak
+    float g = exp(-r * r * 120.0) * 1.3 + 0.035 / (r * r * 9.0 + 0.09);
+    g += exp(-abs(p.y) * 90.0) * exp(-abs(p.x) * 3.4) * 0.40;
     gl_FragColor = vec4(uColor * g * smoothstep(1.0, 0.6, r) * uGain, 1.0);
   }
 `;
@@ -110,19 +112,71 @@ export function settle(mesh) {
   mesh.updateMatrix();
 }
 
+// Only the right half of the ship is ever downloaded. This is its reflection.
+function reflected(g) {
+  const out = new THREE.BufferGeometry();
+  for (const name in g.attributes) {
+    const a = g.attributes[name];
+    const n = a.itemSize;
+    const v = new a.array.constructor(a.count * n);
+    for (let i = 0; i < a.count; i++) {
+      for (let k = 0; k < n; k++) v[i * n + k] = a.array[i * n + k];
+      if (name !== "color") v[i * n] = -v[i * n];
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(v, n, a.normalized));
+  }
+  const from = g.index.array;
+  const to = new Uint32Array(from.length);
+  for (let i = 0; i < from.length; i += 3) {
+    to[i] = from[i];
+    to[i + 1] = from[i + 2];
+    to[i + 2] = from[i + 1];
+  }
+  out.setIndex(new THREE.BufferAttribute(to, 1));
+  return out;
+}
+
+function joined(a, b) {
+  const out = new THREE.BufferGeometry();
+  for (const name in a.attributes) {
+    const p = a.attributes[name];
+    const q = b.attributes[name];
+    const v = new p.array.constructor(p.array.length + q.array.length);
+    v.set(p.array);
+    v.set(q.array, p.array.length);
+    out.setAttribute(name, new THREE.BufferAttribute(v, p.itemSize, p.normalized));
+  }
+  const n = a.attributes.position.count;
+  const i = a.index.array;
+  const j = b.index.array;
+  const idx = new Uint32Array(i.length + j.length);
+  idx.set(i);
+  for (let k = 0; k < j.length; k++) idx[i.length + k] = j[k] + n;
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+
+const HALVES = /^(nose|tail|top|bottom|frame)$/;
+const INSIDE = ["frame", "bus", "core", "data", "gima", "gimb", "gimc"];
+
 export function createShip(gltf, grain, time, { small }) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
+  const wave = { value: 0 };
   const M = {
-    hull: surface(grain, { color: 0xb9c2da, roughness: 0.38, clearcoat: small ? 0 : 0.5, clearcoatRoughness: 0.16, wear: 0.75, grime: 0.55, occlusion: 0.62, detail: 1.5 }),
-    dark: surface(grain, { color: 0x232a42, roughness: 0.44, metalness: 0.6, wear: 0.9, grime: 0.5, detail: 2.1 }),
-    accent: surface(grain, { color: 0xff1487, roughness: 0.34, clearcoat: small ? 0 : 0.7, wear: 0.7, grime: 0.5, occlusion: 0.6, detail: 1.5 }),
-    metal: surface(grain, { color: 0xb4bcd4, roughness: 0.30, metalness: 1, wear: 0.2, grime: 0.4 }),
-    black: surface(grain, { color: 0x0a0c15, roughness: 0.55, metalness: 0.4, wear: 0.3, grime: 0.3 }),
-    glass: surface(grain, { color: 0x060a16, roughness: 0.05, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 1, wear: 0, grime: 0, env: 1.5 }),
-    decal: surface(grain, { color: 0x0c0f1c, roughness: 0.6, wear: 0, grime: 0 }),
+    hull: lacquer(grain, { wave }),
+    accent: lacquer(grain, { wave }),
+    dark: lacquer(grain, { color: 0x1b1e29, roughness: 0.42, metalness: 0.55, coat: 1, weave: 64, peel: 0.6 }),
+    shell: lacquer(grain, { color: 0x596072, roughness: 0.42, metalness: 0.9, coat: 0.2, coatRoughness: 0.3, ribs: 7, peel: 0 }),
+    metal: lacquer(grain, { color: 0xc8b8b4, roughness: 0.24, metalness: 1, coat: 0.35, coatRoughness: 0.12, peel: 1.6 }),
+    heat: lacquer(grain, { color: 0xffffff, roughness: 0.30, metalness: 1, coat: 0.25, coatRoughness: 0.15, heat: true, peel: 2 }),
+    black: surface(grain, { color: 0x07080d, roughness: 0.6, metalness: 0.3, wear: 0, grime: 0.3 }),
+    seat: surface(grain, { color: 0xe9d9cf, roughness: 0.62, wear: 0, grime: 0.35, scale: 2.2, bump: 0.02 }),
+    glass: canopy(),
+    nav: lamps(time),
+    ember: glow(0xff1f72, 0.75, { pulse: 0.15, time }),
     glowA: glow(0x00d9ff, 3.2, { pulse: 1, time }),
     glowB: glow(0xff2fb4, 3.4, { pulse: 0.3, time }),
     glowC: glow(0x4dffcf, 2.6, { pulse: 0.8, time }),
@@ -133,6 +187,9 @@ export function createShip(gltf, grain, time, { small }) {
     }),
   };
 
+  const paint = resprays({ hull: M.hull, accent: M.accent }, wave);
+  paint.set("pearl");
+
   // light from inside, for when there is an inside
   const ember = new THREE.PointLight(0xff3aa8, 0, 0, 1.7);
   body.add(ember);
@@ -140,19 +197,50 @@ export function createShip(gltf, grain, time, { small }) {
   const nodes = {};
   gltf.scene.updateMatrixWorld(true);
   const source = gltf.scene.getObjectByName("ship") || gltf.scene;
+  const hang = (node, geometry, slot) => {
+    const mesh = new THREE.Mesh(geometry, M[slot] || M.dark);
+    mesh.name = slot;
+    const lit = /glow|engine|reactor|glass|nav|ember/.test(slot);
+    mesh.castShadow = !lit && !small;
+    mesh.receiveShadow = !lit && !small;
+    if (slot === "glass") mesh.renderOrder = 2;
+    node.add(mesh);
+  };
   for (const child of [...source.children]) {
-    nodes[child.name] = child;
-    child.userData.rest = child.position.clone();
-    body.add(child);
+    const { name } = child;
+    const node = new THREE.Group();
+    node.name = name;
+    node.position.copy(child.position);
+    node.userData.rest = child.position.clone();
+    nodes[name] = node;
+    body.add(node);
     const meshes = [];
     child.traverse((o) => o.isMesh && meshes.push(o));
+    let twin = null;
+    if (name === "right") {
+      twin = nodes.left = new THREE.Group();
+      twin.name = "left";
+      twin.position.set(-node.position.x, node.position.y, node.position.z);
+      twin.userData.rest = twin.position.clone();
+      body.add(twin);
+    }
     for (const mesh of meshes) {
       settle(mesh);
+      const g = mesh.geometry;
       const slot = mesh.material.name;
-      mesh.material = M[slot] || M.dark;
-      const lit = /glow|engine|reactor|glass/.test(slot);
-      mesh.castShadow = !lit && !small;
-      mesh.receiveShadow = !lit && !small;
+      // where every point is on the whole ship, wherever its part has gone
+      const p = g.attributes.position;
+      const at = new Float32Array(p.array);
+      const o = node.position;
+      for (let i = 0; i < at.length; i += 3) {
+        at[i] += o.x;
+        at[i + 1] += o.y;
+        at[i + 2] += o.z;
+      }
+      g.setAttribute("aAt", new THREE.BufferAttribute(at, 3));
+      if (HALVES.test(name)) hang(node, joined(g, reflected(g)), slot);
+      else hang(node, g, slot);
+      if (twin) hang(twin, reflected(g), slot);
     }
   }
 
@@ -171,9 +259,9 @@ export function createShip(gltf, grain, time, { small }) {
   }
   const flareGeo = new THREE.PlaneGeometry(1, 1);
   const jets = [
-    { node: "tail", at: [0, 0, 1.42], r: 0.31, len: 5.6 },
-    { node: "left", at: [-2.72, -0.38, 3.08], r: 0.235, len: 4.6 },
-    { node: "right", at: [2.72, -0.38, 3.08], r: 0.235, len: 4.6 },
+    { node: "tail", at: [0, 0, 1.36], r: 0.25, len: 6.0, mouth: 0.50 },
+    { node: "left", at: [-1.44, -0.075, 3.60], r: 0.225, len: 5.0, mouth: 0.42 },
+    { node: "right", at: [1.44, -0.075, 3.60], r: 0.225, len: 5.0, mouth: 0.42 },
   ].map((j) => {
     const mat = new THREE.ShaderMaterial({
       vertexShader: PLUME_VERT,
@@ -208,19 +296,21 @@ export function createShip(gltf, grain, time, { small }) {
           }`,
         fragmentShader: FLARE_FRAG,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-        uniforms: { uColor: { value: new THREE.Color(0x6fdcff) }, uGain: { value: 1 }, uSize: { value: j.r * 11 } },
+        uniforms: { uColor: { value: new THREE.Color(0x6fdcff) }, uGain: { value: 1 }, uSize: { value: j.r * 13 } },
       })
     );
-    flare.position.set(...j.at);
+    flare.position.set(j.at[0], j.at[1], j.at[2] + j.mouth);
     flare.renderOrder = 71;
     const parent = nodes[j.node] || body;
     parent.add(mesh, flare);
     return { ...j, mesh, flare, u: mat.uniforms };
   });
 
-  const e = { nose: [0, 0, -1], tail: [0, 0, 1], top: [0, 1, 0], bottom: [0, -1, 0], left: [-1, 0, 0], right: [1, 0, 0], bus: [0, 0, -1], data: [0, 0, 1] };
-  const reach = { nose: 2.5, tail: 2.5, top: 2.1, bottom: 1.9, left: 2.5, right: 2.5, bus: 0.95, data: 0.95 };
-  const delay = { nose: 0, tail: 0.04, left: 0.1, right: 0.1, top: 0.16, bottom: 0.2, bus: 0.4, data: 0.44 };
+  // how much further a part goes when it is another part's turn
+  const step = { nose: 8, bus: 7, core: 6.5, gima: 6.5, gimb: 6.5, gimc: 6.5 };
+  const e = { nose: [0, 0, -1], tail: [0, 0, 1], top: [0, 1, 0], bottom: [0, -1, 0], left: [-1, 0, 0], right: [1, 0, 0], bus: [0, 0, -1], data: [0, 0, 1], core: [0, 0, -1], gima: [0, 0, -1], gimb: [0, 0, -1], gimc: [0, 0, -1] };
+  const reach = { nose: 2.5, tail: 2.5, top: 2.1, bottom: 1.9, left: 2.5, right: 2.5, bus: 0.95, data: 0.95, core: 0, gima: 0, gimb: 0, gimc: 0 };
+  const delay = { nose: 0, tail: 0.04, left: 0.1, right: 0.1, top: 0.16, bottom: 0.2, bus: 0.4, data: 0.44, core: 0, gima: 0, gimb: 0, gimc: 0 };
 
   let thrust = 0.3;
   return {
@@ -228,10 +318,12 @@ export function createShip(gltf, grain, time, { small }) {
     body,
     nodes,
     materials: M,
+    paint,
     jets,
     // 0 closed, 1 fully apart; clear moves the wings out of the way of whoever
-    // is looking at the middle
-    open(k, clear = 0) {
+    // is looking at the middle, aside sends on what has been looked at: it would
+    // only be in front of the next words
+    open(k, clear = 0, aside = {}) {
       for (const name in e) {
         const n = nodes[name];
         if (!n) continue;
@@ -239,8 +331,9 @@ export function createShip(gltf, grain, time, { small }) {
         const t = ramp(k, d * 0.55, 0.55 + d);
         const r = n.userData.rest;
         const side = reach[name] + (e[name][0] ? clear * 6.5 : 0);
-        n.position.set(r.x + e[name][0] * side * t, r.y + e[name][1] * reach[name] * t, r.z + e[name][2] * reach[name] * t);
+        n.position.set(r.x + e[name][0] * side * t, r.y + e[name][1] * reach[name] * t, r.z + e[name][2] * (reach[name] * t + (aside[name] || 0) * (step[name] || 0)));
       }
+      for (const name of INSIDE) if (nodes[name]) nodes[name].visible = k > 0;
       const turn = ramp(k, 0.3, 1);
       if (nodes.left) nodes.left.rotation.z = turn * 0.16;
       if (nodes.right) nodes.right.rotation.z = -turn * 0.16;
@@ -254,12 +347,13 @@ export function createShip(gltf, grain, time, { small }) {
       ember.intensity = k * (7 + weights.core * 9 - weights.data * 3);
     },
     update(dt, t, want) {
+      paint.update(dt);
       thrust += (want - thrust) * Math.min(1, dt * (want > thrust ? 5 : 2.4));
       const flick = 0.92 + 0.08 * Math.sin(t * 41) * Math.sin(t * 17.3);
       for (const j of jets) {
         j.u.uLen.value = j.len * (0.16 + thrust * 0.95) * flick;
         j.u.uThrust.value = clamp(0.25 + thrust * 2.6, 0, 7) * flick;
-        j.flare.material.uniforms.uGain.value = (0.10 + thrust * 1.15) * flick;
+        j.flare.material.uniforms.uGain.value = (0.06 + thrust * 0.62) * flick;
         j.mesh.visible = thrust > 0.01;
       }
       M.engine.uniforms.uGain.value = 1.2 + thrust * 13;

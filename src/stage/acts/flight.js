@@ -132,6 +132,7 @@ export function createFlight(stage, props) {
   const tint = new THREE.Color(1, 1, 1);
   return {
     group,
+    tone: (i) => gates[i].mat.uniforms.uA.value,
     // the colour of the gate being gone through
     tint,
     layout(route) {

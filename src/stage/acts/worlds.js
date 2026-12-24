@@ -385,8 +385,30 @@ export function createWorlds(stage) {
 
   const m4 = new THREE.Matrix4();
   const at3 = new THREE.Vector3();
+  const tone = new THREE.Color();
+  const best = { at: new THREE.Vector3(), radius: 1, tint: [0, 0, 0], rim: [0, 0, 0] };
   return {
     group,
+    // the one that would be seen in the side of something polished
+    nearest(from) {
+      let near = 1e9;
+      let hit = null;
+      for (const p of planets) {
+        if (!p.g.visible) continue;
+        const d = p.g.position.distanceTo(from);
+        if (d < near) {
+          near = d;
+          hit = p;
+        }
+      }
+      if (!hit) return null;
+      best.at.copy(hit.g.position);
+      best.radius = R * hit.g.scale.x;
+      const c = tone.set(hit.tag);
+      best.tint = [c.r * 0.42, c.g * 0.42, c.b * 0.42];
+      best.rim = [c.r * 1.1, c.g * 1.1, c.b * 1.1];
+      return best;
+    },
     layout(route) {
       const tall = route.tall;
       planets.forEach((p, k) => {

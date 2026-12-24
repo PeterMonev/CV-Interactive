@@ -23,7 +23,7 @@
         --mint: #5eead4;
         --amber: #fbbf24;
         --text: #eef1fb;
-        --muted: #8d97b5;
+        --muted: #aab5d6;
 
         /* Type scale. There were twenty sizes on this page, ten of them
            crammed between 10.5 and 14.5px — differences nobody can see
@@ -31,9 +31,9 @@
            of roughly 1.13 through the reading sizes and wider for display,
            and every size in the stylesheet rounds to one of them. Nothing in
            the reading range moved by more than a pixel. */
-        --text-2xs: 11px;
-        --text-xs: 12.5px;
-        --text-sm: 14px;
+        --text-2xs: 12px;
+        --text-xs: 13px;
+        --text-sm: 15px;
         --text-base: 16px;
         --text-lg: 18px;
         --text-xl: 21px;
@@ -599,12 +599,12 @@
       .section-eyebrow {
         display: inline-flex; align-items: center; gap: 8px; width: fit-content;
         font-family: 'JetBrains Mono', monospace; font-size: var(--text-2xs); letter-spacing: 0.14em;
-        text-transform: uppercase; color: var(--section-accent, var(--cyan));
+        text-transform: uppercase; color: color-mix(in srgb, var(--section-accent, #00e5ff) 58%, #fff);
         margin-bottom: 16px; padding: 6px 14px; border-radius: 999px;
         border: 1px solid color-mix(in srgb, var(--section-accent, #00e5ff) 30%, transparent);
         background:
           radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--section-accent, #00e5ff) 18%, transparent), transparent 62%),
-          linear-gradient(160deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+          rgba(8, 10, 26, 0.82);
         box-shadow:
           inset 0 1px 0 rgba(255,255,255,0.08),
           0 0 24px -12px color-mix(in srgb, var(--section-accent, #00e5ff) 95%, transparent);
@@ -786,7 +786,7 @@
       .term-suggest { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 10px 0 4px; }
       .term-suggest-label {
         font-family: 'JetBrains Mono', monospace; font-size: var(--text-2xs);
-        color: var(--muted); opacity: 0.7; margin-right: 2px;
+        color: var(--muted); margin-right: 2px;
       }
       .term-suggest-btn {
         font-family: 'JetBrains Mono', monospace; font-size: var(--text-2xs);
@@ -800,9 +800,9 @@
         box-shadow: 0 0 14px -4px rgba(0,229,255,0.9);
       }
 
-      .tok-kw { color: var(--magenta); }
+      .tok-kw { color: #ff7ddb; }
       .tok-var { color: var(--text); }
-      .tok-key { color: var(--violet); }
+      .tok-key { color: #bba6ff; }
       .tok-str { color: var(--mint); }
       .tok-bool { color: var(--amber); }
       .tok-pl { color: var(--muted); }
@@ -904,8 +904,8 @@
       .timeline-company svg { color: var(--accent, var(--cyan)); opacity: 0.85; flex: none; }
       .timeline-period {
         font-family: 'JetBrains Mono', monospace; font-size: var(--text-2xs); letter-spacing: 0.04em;
-        color: var(--accent, var(--cyan)); background: rgba(255,255,255,0.04);
-        border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; white-space: nowrap;
+        color: color-mix(in srgb, var(--accent, #00e5ff) 52%, #fff); background: rgba(255,255,255,0.05);
+        border: 1px solid color-mix(in srgb, var(--accent, #00e5ff) 34%, var(--border)); border-radius: 999px; padding: 4px 11px; white-space: nowrap;
       }
       /* the bullet markers pick up the card accent instead of the browser dot */
       .timeline-bullets li::marker { color: var(--accent, var(--cyan)); }
@@ -943,11 +943,11 @@
       .edu-card:hover::before { opacity: 1; }
 
       .edu-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-      .edu-index { font-family: 'JetBrains Mono', monospace; font-size: var(--text-2xs); letter-spacing: 0.14em; color: var(--muted); opacity: 0.55; }
+      .edu-index { font-family: 'JetBrains Mono', monospace; font-size: var(--text-2xs); letter-spacing: 0.14em; color: var(--muted); }
       .edu-period {
         font-family: 'JetBrains Mono', monospace; font-size: var(--text-2xs); letter-spacing: 0.04em;
-        color: var(--accent, var(--violet)); background: rgba(255,255,255,0.04);
-        border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; white-space: nowrap;
+        color: color-mix(in srgb, var(--accent, #8b5cf6) 52%, #fff); background: rgba(255,255,255,0.05);
+        border: 1px solid color-mix(in srgb, var(--accent, #8b5cf6) 34%, var(--border)); border-radius: 999px; padding: 4px 11px; white-space: nowrap;
       }
       .edu-title { font-family: 'Space Grotesk', sans-serif; font-size: var(--text-lg); margin: 0 0 6px; line-height: 1.35; }
       .edu-school { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-sm); margin: 0; }
@@ -992,8 +992,9 @@
       .chip-tag { background: linear-gradient(90deg, rgba(0,229,255,0.15), rgba(255,62,201,0.15)); border-color: rgba(0,229,255,0.3); font-family: 'JetBrains Mono', monospace; }
       /* inside a project card the tag takes that card colour instead */
       .flip-card .chip-tag {
-        background: linear-gradient(90deg, var(--tint-edge, rgba(0,229,255,0.3)), transparent);
-        border-color: color-mix(in srgb, var(--tint-solid, #00e5ff) 40%, var(--border));
+        background: linear-gradient(90deg, color-mix(in srgb, var(--tint-edge, rgba(0,229,255,0.3)) 55%, transparent), transparent), rgba(8, 10, 26, 0.9);
+        font-weight: 500;
+        border-color: color-mix(in srgb, var(--tint-solid, #00e5ff) 48%, var(--border));
         color: var(--text);
       }
 

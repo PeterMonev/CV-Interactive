@@ -1,283 +1,823 @@
 """The ship that carries the visitor through the page.
 
-Seen from above it is a pair of angle brackets with a hull between them. The
-hull opens along the same seams the About section talks about: cockpit,
-signal bus, reactor, data core.
+A grand tourer rather than a fighter: one body from the needle of the nose to
+the swallow tail, melted together the way a car is modelled in clay, and only
+then cut into panels. It opens along the seams the About section talks about:
+cockpit, signal bus, reactor, data core.
 
-    blender -b --factory-startup --python tools/blender/ship.py -- --out DIR [--shots DIR]
+Only the right half is made. The page mirrors it, which halves the download.
+
+    blender -b --factory-startup --python tools/blender/ship.py -- --out FILE.glb [--h 0.036] [--samples 48]
 """
 
 import argparse
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *  # noqa: E402,F403
+from form import *  # noqa: E402,F403
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--out")
-ap.add_argument("--shots")
-ap.add_argument("--views", default="hero,top,rear,open,inside")
-ap.add_argument("--samples", type=int, default=64)
+ap.add_argument("--h", type=float, default=0.036)
+ap.add_argument("--samples", type=int, default=0)
+ap.add_argument("--bend", type=float, default=8.0)
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
+T0 = time.time()
+
+
+def say(*a):
+    print(f"[{time.time() - T0:6.1f}s]", *a, flush=True)
+
 
 wipe()
-rng = np.random.default_rng(11)
-B = Build()
+Y = Yard(5)
+rng = Y.rng
 
-CYAN, PINK, VIOLET, MINT = (0.0, 0.78, 1.0), (1.0, 0.05, 0.58), (0.26, 0.10, 0.92), (0.11, 0.82, 0.66)
-MATS = {
-    "hull": mat("hull", (0.62, 0.66, 0.76), 0.36, 0.0, 0.5),
-    "dark": mat("dark", (0.030, 0.036, 0.062), 0.42, 0.55),
-    "accent": mat("accent", (0.86, 0.015, 0.30), 0.35, 0.0, 0.8),
-    "metal": mat("metal", (0.50, 0.53, 0.62), 0.28, 1.0),
-    "black": mat("black", (0.008, 0.009, 0.014), 0.55, 0.2),
-    "glass": mat("glass", (0.004, 0.012, 0.03), 0.03, 0.1, 1.0),
-    "glowA": mat("glowA", CYAN, 0.5, emit=CYAN, strength=14),
-    "glowB": mat("glowB", PINK, 0.5, emit=PINK, strength=12),
-    "glowC": mat("glowC", MINT, 0.5, emit=MINT, strength=10),
-    "engine": mat("engine", CYAN, 0.5, emit=(0.35, 0.85, 1.0), strength=30),
-    "reactor": mat("reactor", PINK, 0.5, emit=(1.0, 0.12, 0.62), strength=22),
-    "decal": mat("decal", (0.02, 0.024, 0.05), 0.5),
-}
+NOSE, TAIL, ROOT = 2.42, -2.78, 0.72  # where it comes apart
 
-# --- hull ------------------------------------------------------------------
+# --- the lines ----------------------------------------------------------------
 
-PROFILE = round_polygon(
-    [(0, 1), (0.46, 1), (1, 0.28), (1, -0.18), (0.62, -1), (0, -1), (-0.62, -1), (-1, -0.18), (-1, 0.28), (-0.46, 1)],
-    0.10,
-)
-# y, half width, height above centre, depth below, centre
-hull = Hull(PROFILE, [
-    (4.90, 0.07, 0.05, 0.06, -0.17), (4.55, 0.20, 0.10, 0.13, -0.16), (3.90, 0.36, 0.19, 0.22, -0.12),
-    (3.00, 0.51, 0.33, 0.33, -0.06), (2.20, 0.61, 0.45, 0.40, -0.02), (1.20, 0.70, 0.54, 0.46, 0.0),
-    (0.00, 0.76, 0.58, 0.50, 0.0), (-1.50, 0.78, 0.58, 0.50, 0.0), (-2.70, 0.74, 0.54, 0.47, 0.0),
-    (-3.60, 0.63, 0.46, 0.42, 0.0), (-4.10, 0.55, 0.40, 0.38, 0.0),
-])
-v1, v2, v3, v4 = (v_of(hull, p) for p in ((0.46, 1), (1, 0.28), (1, -0.18), (0.62, -1)))
-NOSE, TAIL = 2.42, -2.78
-CH = 0.016  # half width of the spine channel
+lead = spline_open(np.array([  # the leading edge from the needle to the wing tip: x, y
+    (0.0, 5.24), (0.05, 5.12), (0.125, 4.90), (0.235, 4.50), (0.34, 4.00), (0.435, 3.40), (0.53, 2.70), (0.645, 2.00), (0.80, 1.36), (1.03, 0.76),
+    (1.36, 0.20), (1.80, -0.36), (2.32, -0.90), (2.86, -1.44), (3.34, -1.98), (3.70, -2.46), (3.90, -2.84), (3.985, -3.14), (4.0, -3.42),
+]), 500)
+_k = int(np.argmax(lead[:, 0])) + 1
+lead_y = lambda x: np.interp(np.abs(x), lead[:_k, 0], lead[:_k, 1])
+TRAIL = Curve((0.0, -4.02), (0.45, -3.98), (0.95, -3.62), (1.60, -3.20), (2.20, -3.06), (2.80, -3.12), (3.40, -3.27), (4.0, -3.46))
+SLOPE = lambda x: (TRAIL(x + 0.01) - TRAIL(x - 0.01)) / 0.02
+
+thick = Curve((0.0, 0.150), (0.6, 0.145), (1.2, 0.128), (1.8, 0.106), (2.4, 0.084), (3.0, 0.062), (3.5, 0.045), (4.0, 0.034))
+blunt = Curve((0.0, 0.052), (1.0, 0.044), (2.5, 0.038), (4.0, 0.032))
+camber = Curve((0.0, 0.0), (0.7, -0.012), (1.5, -0.040), (2.3, -0.072), (3.0, -0.120), (3.5, -0.180), (4.0, -0.270))
+spine = Curve((5.25, -0.105), (4.9, -0.045), (4.5, 0.035), (4.0, 0.125), (3.4, 0.215), (2.6, 0.320), (1.6, 0.420), (0.4, 0.490), (-1.0, 0.505), (-2.2, 0.470), (-3.2, 0.400), (-4.1, 0.335))
+keel = Curve((5.25, -0.125), (4.9, -0.185), (4.5, -0.235), (4.0, -0.290), (3.2, -0.360), (2.2, -0.425), (1.0, -0.470), (-0.6, -0.480), (-2.2, -0.455), (-3.2, -0.405), (-4.1, -0.340))
+wide_up = Curve((5.25, 0.05), (4.9, 0.10), (4.5, 0.165), (4.0, 0.235), (3.2, 0.330), (2.2, 0.420), (1.0, 0.485), (-0.6, 0.505), (-2.2, 0.480), (-3.2, 0.430), (-4.1, 0.370))
+wide_lo = Curve((5.25, 0.06), (4.5, 0.20), (3.2, 0.36), (2.2, 0.47), (1.0, 0.56), (-0.6, 0.60), (-2.2, 0.56), (-3.2, 0.48), (-4.1, 0.40))
 
 
-def metric(S, v, u):
-    _, tv, tu, _ = S.frame(np.array([[v, u]]))
-    return np.linalg.norm(tv), np.linalg.norm(tu)
+def sheets(x, y):
+    """Upper and lower surface of the wing and the hull, as heights over the plan."""
+    ax = np.abs(x)
+    y0 = lead_y(ax)
+    k = np.clip((y0 - y) / np.maximum(y0 - TRAIL(ax), 0.05), 0, 1)
+    s = step01(k, 0.35, 1.0)
+    t = (1 - (1 - np.minimum(k / 0.30, 1)) ** 3) * (thick(ax) * (1 - s) + blunt(ax) * s)
+    k0 = np.clip((lead_y(0.0) - y) / (lead_y(0.0) - TRAIL(0.0)), 0, 1)
+    s0 = step01(k0, 0.35, 1.0)
+    t0 = (1 - (1 - np.minimum(k0 / 0.30, 1)) ** 3) * (thick(0.0) * (1 - s0) + blunt(0.0) * s0)
+    cam = camber(ax)
+    up = cam + t + (spine(y) - t0) / (1 + (ax / wide_up(y)) ** 3.2)
+    lo = cam - t * 0.9 - (-keel(y) - t0 * 0.9) / (1 + (ax / wide_lo(y)) ** 3.6)
+    return up, lo
 
 
-def fittings(node, S, c, t, mirror):
-    """The small stuff that gives a hull its scale: vents, hatches, bolts."""
-    sv, su = metric(S, (c[0] + c[1]) / 2, (c[2] + c[3]) / 2)
-    w, h = (c[1] - c[0]) * sv, (c[3] - c[2]) * su
-    if w < 0.2 or h < 0.22:
-        return
-    at = lambda a, b: (c[0] + (c[1] - c[0]) * a, c[2] + (c[3] - c[2]) * b)
-    kind = rng.choice(["vent", "hatch", "seam", "bolts", "none"], p=[0.20, 0.20, 0.16, 0.16, 0.28])
-    if kind == "vent":
-        a, b0 = rng.uniform(0.35, 0.65), rng.uniform(0.2, 0.5)
-        for k in range(rng.integers(3, 7)):
-            q = np.array([[at(a, 0)[0], at(0, b0)[1] + k * 0.030 / su]])
-            if q[0, 1] > at(0, 0.9)[1]:
-                break
-            p, tv, tu, n = (k_[0] for k_ in S.frame(q))
-            B.add(node, "black", box_at(p + n * (t - 0.004), unit(tv), unit(np.cross(n, unit(tv))), n, min(0.13, w * 0.5), 0.013, 0.007), mirror=mirror)
-    elif kind == "hatch":
-        a, b = rng.uniform(0.3, 0.7), rng.uniform(0.25, 0.75)
-        hw, hh = min(0.075, w * 0.25) / sv, min(0.10, h * 0.25) / su
-        o = at(a, b)
-        poly = [(o[0] - hw, o[1] - hh * 0.6), (o[0] - hw * 0.6, o[1] - hh), (o[0] + hw, o[1] - hh), (o[0] + hw, o[1] + hh * 0.6), (o[0] + hw * 0.6, o[1] + hh), (o[0] - hw, o[1] + hh)]
-        B.add(node, rng.choice(["dark", "hull", "metal"], p=[0.5, 0.35, 0.15]), plate(S, poly, t + 0.009, -t + 0.004, 0.004, 0.006), rng.random(), mirror=mirror)
-    elif kind == "seam":
-        b = rng.uniform(0.3, 0.7)
-        a0, a1 = at(0.10, b), at(0.90, b)
-        d = 0.010 / su
-        B.add(node, "black", plate(S, [(a0[0], a0[1] - d), (a1[0], a1[1] - d), (a1[0], a1[1] + d), (a0[0], a0[1] + d)], t + 0.0015, -t + 0.004, 0.001, 0.001), mirror=mirror)
-    elif kind == "bolts":
-        for a, b in ((0.16, 0.14), (0.84, 0.14), (0.84, 0.86), (0.16, 0.86)):
-            p, tv, tu, n = (k_[0] for k_ in S.frame(np.array([at(a, b)])))
-            B.add(node, "metal", box_at(p + n * (t - 0.004), unit(tv), unit(np.cross(n, unit(tv))), n, 0.022, 0.022, 0.009, 0.3), mirror=mirror)
+_out = np.vstack([lead, [(4.0, -7.0)]])
+PLAN = Plan(np.vstack([_out, _out[::-1][:-1] * [-1, 1]]), 0.03)
 
 
-def panels(node, S, v0, v1_, u0, u1, paint, mirror=None, big=0.95, small=0.27, stop=0.22, gap=0.014,
-           thick=0.024, bays=0.10, chance=0.35, notch=0.12, detail=True):
-    """Cover a region with plates. paint(v, u, rng) picks the material."""
-    sv, su = metric(S, (v0 + v1_) / 2, (u0 + u1) / 2)
-    for c in cells(v0, v1_, u0, u1, sv, su, rng, big, small, stop):
-        w, h = (c[1] - c[0]) * sv, (c[3] - c[2]) * su
-        if rng.random() < bays and w > 0.14 and h > 0.22:
-            bay(B, node, S, c, rng, mirror)
+def hull_sdf(p, trim=True):
+    x, y, z = p.T
+    u, l = sheets(x, y)
+
+    def slope(k, far):
+        # how steep the sheet is, over a base as wide as the point is far away:
+        # up close the leading edge is a corner, from a distance it must not be
+        e = np.clip(np.abs(far) * 0.30, 2e-3, 0.10)
+        a = (sheets(x + e, y)[k] - sheets(x - e, y)[k]) / (2 * e)
+        b = (sheets(x, y + e)[k] - sheets(x, y - e)[k]) / (2 * e)
+        return np.sqrt(1 + a * a + b * b)
+
+    d = np.maximum((z - u) / slope(0, z - u), (l - z) / slope(1, l - z))
+    r = -PLAN.rough(x, y)  # ahead of the leading edge there is nothing, not a sheet without thickness
+    by = (np.abs(r) < 0.40) & (np.abs(np.abs(x) - NX) < 0.70)
+    if by.any():  # and next to a nacelle it is part of a fillet, which has to be smooth
+        r = r.copy()
+        w = (1 - step01(np.abs(r[by]), 0.26, 0.40)) * (1 - step01(np.abs(np.abs(x[by]) - NX), 0.55, 0.70))
+        r[by] += (np.copysign(dist(np.column_stack([np.abs(x[by]), y[by]]), NEAR), r[by]) - r[by]) * w
+    d = np.where(r > 0, np.hypot(np.maximum(d, 0), r), d)
+    if not trim:
+        return d
+    ax = np.abs(x)
+    return smax(d, (TRAIL(ax) - y) / np.sqrt(1 + SLOPE(ax) ** 2), 0.02)
+
+
+NX, NZ, LEAN = 2.16, -0.075, math.radians(16)
+NEAR = np.vstack([lead[(lead[:, 0] > 1.1) & (lead[:, 0] < 3.2)], [(3.2, 9.0), (1.1, 9.0)]])
+
+can_a = Curve((4.42, 0.02), (4.25, 0.075), (3.95, 0.150), (3.5, 0.225), (3.0, 0.262), (2.5, 0.262), (2.0, 0.235), (1.4, 0.180), (0.8, 0.110), (0.3, 0.04))
+can_b = Curve((4.42, 0.02), (4.25, 0.055), (3.95, 0.120), (3.5, 0.205), (3.0, 0.262), (2.5, 0.272), (2.0, 0.240), (1.4, 0.175), (0.8, 0.105), (0.3, 0.04))
+can_z = Curve((4.42, 0.045), (4.25, 0.070), (3.95, 0.120), (3.5, 0.190), (3.0, 0.262), (2.5, 0.330), (2.0, 0.375), (1.4, 0.415), (0.8, 0.450), (0.3, 0.46))
+belt = Curve((4.52, 0.40), (4.42, 0.215), (4.34, 0.142), (4.25, 0.116), (4.1, 0.128), (3.95, 0.160), (3.5, 0.255), (3.0, 0.345), (2.5, 0.42), (2.0, 0.478), (1.6, 0.535), (1.25, 0.60), (0.9, 0.68))
+
+nac_r = Curve((1.42, 0.285), (1.2, 0.312), (0.8, 0.350), (0.2, 0.385), (-0.6, 0.405), (-1.5, 0.405), (-2.4, 0.380), (-3.1, 0.338), (-3.75, 0.290))
+
+
+def canopy_sdf(x, y, z):
+    q = np.clip(y, 0.3, 4.42)
+    d = ellipse(x, z - can_z(q), np.maximum(can_a(q), 0.01), np.maximum(can_b(q), 0.01))
+    return np.where(y != q, np.sqrt(np.maximum(d, 0) ** 2 + (y - q) ** 2), d)
+
+
+def nacelle(p):
+    x, y, z = p.T
+    q = np.clip(y, -3.75, 1.42)
+    d = (np.sqrt((np.abs(x) - NX) ** 2 + (z - NZ) ** 2) - nac_r(q)) * 0.985
+    return np.where(y != q, np.sqrt(np.maximum(d, 0) ** 2 + (y - q) ** 2), d)
+
+
+def stub(p):
+    """What the fin turns on: a low blade growing out of the nacelle."""
+    x, y, z = p.T
+    ax = np.abs(x) - NX
+    n = ax * math.cos(LEAN) + (z - NZ) * math.sin(LEAN)
+    s = -ax * math.sin(LEAN) + (z - NZ) * math.cos(LEAN)
+    k = np.clip((-1.18 - y) / 1.96, 0, 1)
+    w = 0.030 + 0.034 * np.sin(np.pi * k**0.72)
+    d = np.hypot(np.maximum(np.abs(y + 2.16) - 0.95, 0), np.maximum(np.abs(n) - w + 0.03, 0)) - 0.03
+    return np.maximum(np.maximum(d, s - 0.70), 0.2 - s)
+
+
+def body(p, trim=True):
+    d = smin(hull_sdf(p, trim), canopy_sdf(*p.T), 0.16)
+    d = smin(d, nacelle(p), 0.30)
+    return smin(d, stub(p), 0.10)
+
+
+bare = lambda p: body(p, False)  # without the cut across the trailing edge
+
+# --- where things are ------------------------------------------------------------
+
+X = lambda p: np.abs(p[:, 0])
+MARGIN = Curve((5.3, 0.03), (4.84, 0.040), (4.3, 0.060), (3.4, 0.085), (2.0, 0.100), (0.6, 0.115), (-1.5, 0.105), (-3.5, 0.085))
+GAP, LINE = 0.011, 0.030  # an ordinary shut line, and one with a light in it
+
+ahead = lambda c, s=0.0, x0=0.0: true(lambda p, n: (p[:, 1] - c + s * (X(p) - x0)) / math.hypot(1, s))
+behind = lambda c, s=0.0, x0=0.0: true(lambda p, n: (c - s * (X(p) - x0) - p[:, 1]) / math.hypot(1, s))
+beyond = lambda x0, s=0.0, y0=0.0: true(lambda p, n: (X(p) - x0 - s * (p[:, 1] - y0)) / math.hypot(1, s))
+within = lambda x0, s=0.0, y0=0.0: true(lambda p, n: (x0 + s * (p[:, 1] - y0) - X(p)) / math.hypot(1, s))
+from_lead = lambda d: true(lambda p, n: PLAN(X(p), p[:, 1]) - d)
+to_lead = lambda d: true(lambda p, n: d - PLAN(X(p), p[:, 1]))
+from_trail = lambda d: true(lambda p, n: (p[:, 1] - TRAIL(X(p))) / np.sqrt(1 + SLOPE(X(p)) ** 2) - d)
+to_trail = lambda d: true(lambda p, n: d - (p[:, 1] - TRAIL(X(p))) / np.sqrt(1 + SLOPE(X(p)) ** 2))
+mid = lambda p: np.add(*sheets(p[:, 0], p[:, 1])) / 2
+above = lambda p, n: (p[:, 2] - mid(p)) * 4
+below = lambda p, n: (mid(p) - p[:, 2]) * 4
+cowl = lambda w=0.46: true(lambda p, n: w - np.abs(X(p) - NX))
+glass = lambda d=0.0: true(lambda p, n: p[:, 2] - belt(p[:, 1]) - d)
+_edge = true(lambda p, n: PLAN(X(p), p[:, 1]) - MARGIN(p[:, 1]))
+lit_edge = lambda p, n: _edge(p, n) - (LINE - GAP) / 2  # the light runs here
+low_edge = _edge
+tail_edge = from_trail(0.085)
+
+say("skin")
+BOX = (-0.075, -4.06, -0.62), (4.04, 4.98, 1.0)
+S = kept(__file__, "# --- where things are", ("skin", args.h, args.bend), lambda: Skin(body, *BOX, args.h, args.bend, 5, 0.014, where=lambda v: (PLAN(X(v), v[:, 1]) > 0.04) | (np.abs(X(v) - NX) < 0.5)), body)
+U = kept(__file__, "# --- where things are", ("under",), lambda: Skin(body, *BOX, 0.075, 0, 4), body)
+# the nacelles are where thin meets round, and get a finer net of their own
+C = kept(__file__, "# --- where things are", ("cowl", args.h, args.bend), lambda: Skin(body, (1.60, -3.44, -0.56), (2.74, 1.34, 0.56), 0.030, args.bend + 3, 5, 0.016, half=False), body)
+say("made", len(S.t), len(U.t), len(C.t))
+
+
+def panel(node, slot, *fields, lift=0.0, gap=GAP, rnd=None, r=0.035, deep=0.045, roll=0.006, fine=0, of=None):
+    part = (of or S).cut(both(*fields, r=r) if len(fields) > 1 else fields[0], lift, gap, roll, deep, 2, fine)
+    if part is None:
+        say("nothing left of a panel on", node, slot)
+    Y.add(node, slot, part, rnd)
+
+
+def height(x, y, s, f=bare):
+    """The skin over a point of the plan: above it (s=1) or below it (s=-1)."""
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
+    z = sheets(x, y)[0 if s > 0 else 1] + s * 0.02
+    for _ in range(12):
+        p = np.column_stack([x, y, z])
+        g = (f(p + [0, 0, 1e-3]) - f(p - [0, 0, 1e-3])) / 2e-3
+        g = np.where(np.abs(g) < 0.08, 0.08 * s, g)
+        z = z - np.clip(f(p) / g, -0.08, 0.08)
+    return z
+
+
+def orient(v, t, n):
+    c = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+    bad = np.sum(c * (n[t[:, 0]] + n[t[:, 1]] + n[t[:, 2]]), 1) < 0
+    t = t.copy()
+    t[bad] = t[bad][:, ::-1]
+    return t[np.linalg.norm(c, axis=1) > 1e-11]
+
+
+def weave(rows_v, rows_n, rows_e=None):
+    """A grid of points, row after row, into a surface."""
+    a, b = len(rows_v), len(rows_v[0])
+    v, n = np.vstack(rows_v), unit(np.vstack(rows_n))
+    e = np.zeros(len(v)) if rows_e is None else np.repeat(rows_e, b)
+    i = np.arange(a * b).reshape(a, b)
+    q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+    return v, orient(v, np.vstack([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), n), n, e
+
+
+def outline(y0, y1, step=0.042):
+    """The leading edge between two stations, and which way the wing is from it."""
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(lead, axis=0), axis=1))])
+    a, b = np.interp([-y0, -y1], -lead[:, 1], s)
+    k = np.linspace(a, b, max(4, int((b - a) / step)))
+    at = lambda q: np.column_stack([np.interp(q, s, lead[:, 0]), np.interp(q, s, lead[:, 1])])
+    t = at(np.minimum(k + 0.02, s[-1])) - at(np.maximum(k - 0.02, 0))
+    return at(k), unit(np.column_stack([t[:, 1], -t[:, 0]]))
+
+
+def trimmed(part, *keep):
+    """A part cut off square by planes: each keep(v) is positive where it stays."""
+    v, t, n, e = part
+    q = np.hstack([v, n, np.reshape(e, (-1, 1))])
+    for k in keep:
+        q, t, _ = clip(q, t, k(q[:, :3]))
+    return q[:, :3], t, unit(q[:, 3:6]), q[:, 6]
+
+
+def lead_strip(node, y0, y1, *keep, slot="metal", under=lambda x: 0 * x):
+    """The leading edge is a part of its own, with the light running along it."""
+    q, inn = outline(y0, y1)
+    m = MARGIN(q[:, 1])
+    out3 = np.column_stack([-inn, np.zeros(len(q))])
+    rv, rn, re = [], [], []
+
+    def at(d, s):
+        xy = q + inn * d[:, None]
+        p = np.column_stack([xy, height(np.maximum(xy[:, 0], 0), xy[:, 1], s)])
+        return p, unit(grad(bare, p))
+
+    zc = sheets(q[:, 0], q[:, 1])
+    zc = np.add(*zc) / 2
+    sink = (np.clip(under(q[:, 0]), 0, 1) * 0.016)[:, None]
+    for s in (1, -1):
+        w = m - (LINE if s > 0 else GAP) / 2
+        p, n = at(w, s)
+        rows = [(p - n * 0.045, -out3, 0.0), (p - n * 0.006, -out3 * 0.9 + n * 0.45, 1.0)]
+        p1, n1 = at(w - 0.006, s)
+        rows.append((p1, n1, 0.6))
+        for f in (0.70, 0.42, 0.20):
+            rows.append((*at(np.maximum(w * f, 0.012), s), 0.0))
+        pe, ne = at(np.full(len(q), 0.010), s)
+        rows.append((pe, unit(ne + out3 * 0.35), 0.9))
+        pt = np.column_stack([q + inn * 0.002, zc + (pe[:, 2] - zc) * 0.55])
+        rows.append((pt, unit(ne + out3 * 1.4), 1.0))
+        rows = rows if s > 0 else rows[::-1]
+        if s < 0:
+            tip = np.column_stack([q - inn * 0.001, zc])
+            rv.append(tip + out3 * -sink), rn.append(out3), re.append(1.0)
+        for a, b, c in rows:
+            rv.append(a - unit(b) * sink), rn.append(b), re.append(c)
+    Y.add(node, slot, trimmed(weave(rv, rn, re), *keep), 0.5)
+    ribbon(node, "glowB", q, inn, m - LINE * 0.9, m + LINE * 0.9, 1, 0.011, *keep)
+
+
+def ribbon(node, slot, q, inn, a, b, s, depth, *keep, k=2):
+    rv, rn = [], []
+    for f in np.linspace(0, 1, k):
+        xy = q + inn * (a * (1 - f) + b * f)[:, None]
+        p = np.column_stack([xy, height(np.maximum(xy[:, 0], 0), xy[:, 1], s)])
+        n = unit(grad(bare, p))
+        rv.append(p - n * depth), rn.append(n)
+    Y.add(node, slot, trimmed(weave(rv, rn), *keep), 0.5)
+
+
+def trail_strip(node, x0, x1, slot="metal"):
+    """The trailing edge: a blunt bar with the tail light let into it."""
+    x = np.linspace(x0, x1, max(4, int((x1 - x0) / 0.05)))
+    q = np.column_stack([x, TRAIL(x)])
+    inn = unit(np.column_stack([-SLOPE(x), np.ones(len(x))]))
+    back = np.column_stack([-inn, np.zeros(len(x))])
+    rv, rn, re = [], [], []
+
+    def at(d, s):
+        xy = q + inn * d
+        p = np.column_stack([xy, height(xy[:, 0], xy[:, 1], s)])
+        return p, unit(grad(bare, p))
+
+    zc = None
+    top, tn = at(0.009, 1)
+    low, ln = at(0.009, -1)
+    zc = (top[:, 2] + low[:, 2]) / 2
+    for s, e, en in ((1, top, tn), (-1, low, ln)):
+        p, n = at(0.085 - GAP / 2, s)
+        p1, n1 = at(0.079 - GAP / 2, s)
+        f1 = np.column_stack([q, e[:, 2] - s * 0.009])
+        f2 = np.column_stack([q, zc + s * 0.0125])
+        rows = [(p - n * 0.04, -back, 0.0), (p - n * 0.006, -back + n * 0.5, 1.0), (p1, n1, 0.6), (*at(0.045, s), 0.0), (e, en, 0.5), (e + (f1 - e) * 0.5 + (en + back) * 0.002, en + back, 1.0), (f1, back, 0.6), (f2, back, 0.6),
+                (f2 + np.column_stack([inn * 0.016, np.zeros(len(x))]), np.tile([0, 0, -s * 1.0], (len(x), 1)), 0.0)]
+        rv, rn, re = [], [], []
+        for a, b, c in rows:
+            rv.append(a), rn.append(b), re.append(c)
+        Y.add(node, slot, weave(rv, rn, re), 0.5)
+    deep = np.column_stack([q + inn * 0.012, zc])
+    Y.add(node, "glowB", weave([deep + [0, 0, 0.0125], deep - [0, 0, 0.0125]], [back, back]), 0.5)
+
+
+def spin(profile, x=0.0, z=0.0, seg=48, half=False, edge=None, sharp=38.0):
+    """Turned on a lathe along Y: rows of (radius, y). Normals point to the left
+    of the direction the profile is drawn in, seen with the axis below."""
+    pr = np.asarray(profile, float)
+    d = np.diff(pr, axis=0)
+    sn = unit(np.column_stack([d[:, 1], -d[:, 0]]))
+    a = np.linspace(-np.pi / 2, np.pi / 2, seg // 2 + 1) if half else np.linspace(0, 2 * np.pi, seg + 1)
+    c, s = np.cos(a), np.sin(a)
+    vs, ts, ns, es, o = [], [], [], [], 0
+    lim = math.cos(math.radians(sharp))
+    ed = np.zeros(len(pr)) if edge is None else np.asarray(edge, float)
+    for i in range(len(d)):
+        n0 = unit(sn[i] + sn[i - 1]) if i and np.dot(sn[i], sn[i - 1]) > lim else sn[i]
+        n1 = unit(sn[i] + sn[i + 1]) if i + 1 < len(d) and np.dot(sn[i], sn[i + 1]) > lim else sn[i]
+        rows, nor = [], []
+        for (r, y), nn in ((pr[i], n0), (pr[i + 1], n1)):
+            rows.append(np.column_stack([x + c * r, np.full(len(a), y), z + s * r]))
+            nor.append(np.column_stack([c * nn[0], np.full(len(a), nn[1]), s * nn[0]]))
+        v, t, n, _ = weave(rows, nor)
+        vs.append(v), ts.append(t + o), ns.append(n), es.append(np.repeat(ed[[i, i + 1]], len(a)))
+        o += len(v)
+    return np.vstack(vs), np.vstack(ts), np.vstack(ns), np.concatenate(es)
+
+
+def section(y, n=60, inset=0.0, cz=0.0, xmax=None):
+    """Where the skin is, going round at one station. Only the right half."""
+    a = np.linspace(-np.pi / 2, np.pi / 2, n)
+    r = np.linspace(0.0, 1.2, 240)
+    pts = np.stack([np.cos(a)[:, None] * r, np.full((n, len(r)), y), cz + np.sin(a)[:, None] * r], -1)
+    f = bare(pts.reshape(-1, 3)).reshape(n, len(r)) + inset
+    if xmax is not None:
+        f = np.maximum(f, pts[..., 0] - xmax)
+    k = np.argmax(f > 0, axis=1)
+    i = np.arange(n)
+    f0, f1 = f[i, k - 1], f[i, k]
+    rr = r[k - 1] + (r[k] - r[k - 1]) * (-f0 / (f1 - f0))
+    return np.column_stack([np.cos(a) * rr, np.full(n, y), cz + np.sin(a) * rr])
+
+
+def solid(node, slot, v, f, rnd=None, angle=38):
+    v, t, n = facet(v, f, angle)
+    Y.add(node, slot, (v, t, n, np.zeros(len(v))), rnd)
+
+
+# --- nose --------------------------------------------------------------------------
+
+DECK = [(1.30, 0.55), (0.30, 0.55), (-0.90, 0.55), (-2.02, 0.55)]
+NAV = 4.30  # the radome starts here
+off_glass = lambda p, n, g=glass(-0.040): -g(p, n)
+
+panel("nose", "dark", above, lit_edge, ahead(NAV), behind(4.84))
+panel("nose", "dark", below, low_edge, ahead(NAV), behind(4.84))
+panel("nose", "hull", above, lit_edge, ahead(NOSE), behind(NAV), off_glass)
+panel("nose", "dark", below, low_edge, ahead(3.30), behind(NAV))
+panel("nose", "dark", below, low_edge, ahead(NOSE), behind(3.30))
+panel("nose", "metal", glass(-0.040), lambda p, n, g=glass(0.0): -g(p, n), ahead(NOSE), gap=0.007, lift=0.003, roll=0.004, fine=0.014)
+panel("nose", "glass", glass(0.0), ahead(3.50), gap=0.012, lift=0.002)
+panel("nose", "metal", glass(0.0), ahead(3.455), behind(3.50), gap=0.006, lift=0.004, roll=0.004, r=0.004, fine=0.014)
+panel("nose", "glass", glass(0.0), ahead(NOSE), behind(3.455), gap=0.012, lift=0.002)
+HALF = GAP / 2
+lead_strip("nose", 4.845, NOSE - 0.06, lambda v: v[:, 1] - NOSE - HALF)
+
+ring0 = section(4.852, 61, 0.0, -0.110)
+ring0 = np.vstack([ring0, ring0[-2:0:-1] * [-1, 1, 1]]) - [0, 0, -0.110]
+xs = lambda y: np.interp(-y, -lead[:, 1], lead[:, 0])
+turn = np.arctan2(ring0[:, 2], ring0[:, 0])
+round_ = np.column_stack([np.cos(turn), np.zeros(len(turn)), np.sin(turn)])
+rows = []
+for y in np.linspace(4.852, 5.12, 14):  # from the section of the hull to the round of the needle
+    k = (y - 4.852) / 0.268
+    flat = ring0 * [1, 0, 1] * float(xs(y) / xs(4.852)) * (1 - 0.35 * k)
+    rows.append(flat + (round_ * (0.075 * (1 - k) ** 1.15 + 0.0175) - flat) * float(step01(k, 0.0, 0.85)) + [0, y, -0.110])
+v, t, n = facet(*loft(rows, cap_end=True), 42)
+if np.sum(n * (v - [0, 4.9, -0.110])) < 0:
+    t, n = t[:, ::-1], -n
+t = t[v[t].mean(1)[:, 0] > 0]
+Y.add("nose", "metal", (v, t, n, np.zeros(len(v))), 0.5)
+Y.add("nose", "metal", spin([(0.0175, 5.10), (0.0150, 5.40), (0.0085, 5.43), (0.0050, 5.80), (0.0, 5.82)], 0, -0.111, 16, True), 0.6)
+say("nose")
+
+# --- the deck and the belly ----------------------------------------------------------
+
+SPINE = 0.155
+panel("top", "metal", glass(-0.040), lambda p, n, g=glass(0.0): -g(p, n), behind(NOSE), gap=0.007, lift=0.003, roll=0.004, fine=0.014)
+panel("top", "glass", glass(0.0), behind(NOSE), gap=0.012, lift=0.002)
+bounds = [ahead(NOSE)] + [ahead(c, s, SPINE) for c, s in DECK] + [ahead(TAIL)]
+for i in range(5):
+    front = lambda p, n, g=bounds[i]: -g(p, n)
+    panel("top", "hull", above, lit_edge, front, bounds[i + 1], beyond(SPINE), within(ROOT), off_glass)
+panel("top", "dark", above, behind(NOSE), ahead(0.42), within(SPINE), off_glass, lift=0.006)
+panel("top", "dark", above, behind(-1.46), ahead(TAIL), within(SPINE), lift=0.006)
+panel("top", "dark", above, behind(0.42), ahead(-1.46), within(SPINE), beyond(0.112), lift=0.006, r=0.004, fine=0.014)
+for y in np.arange(-1.40, 0.40, 0.118):
+    # louvres over the reactor, each one leaning into the next
+    x = np.linspace(0, 0.108, 9)
+    f, b = y + 0.050, y - 0.036
+    a0, a1 = np.column_stack([x, np.full(9, f), height(x, f, 1) - 0.034]), np.column_stack([x, np.full(9, b), height(x, b, 1) + 0.010])
+    solid("top", "metal", *loft([a0, a1, a1 - [0, 0, 0.012], a0 - [0, 0, 0.012], a0], closed=False), 0.5)
+x = np.linspace(0, 0.12, 5)
+rows = [np.column_stack([x, np.full(5, y), height(x, y, 1) - 0.075]) for y in np.linspace(-1.47, 0.43, 14)]
+Y.add("top", "ember", weave(rows, [np.tile([0, 0, 1.0], (5, 1))] * 14), 0.5)
+lead_strip("top", NOSE + 0.06, float(lead_y(ROOT)) - 0.4, lambda v: NOSE - HALF - v[:, 1], lambda v: ROOT - HALF - v[:, 0])
+
+KEEL = [NOSE, 1.25, -0.10, -1.50, TAIL]
+for i in range(4):
+    a, b = behind(KEEL[i], -0.35 if i else 0, 0), ahead(KEEL[i + 1], -0.35 if i < 3 else 0, 0)
+    panel("bottom", "dark", below, low_edge, a, b, beyond(0.15), within(ROOT))
+panel("bottom", "hull", below, behind(NOSE), ahead(0.35), within(0.15), lift=0.004)
+panel("bottom", "hull", below, behind(0.35), ahead(TAIL), within(0.15), lift=0.004)
+say("deck")
+
+# --- tail ------------------------------------------------------------------------------
+
+panel("tail", "hull", above, behind(TAIL), from_trail(0.085), beyond(SPINE), within(ROOT))
+panel("tail", "dark", above, behind(TAIL), from_trail(0.085), within(SPINE), lift=0.006)
+panel("tail", "dark", below, behind(TAIL), from_trail(0.085), within(ROOT))
+trail_strip("tail", 0.50, ROOT - 0.006)
+
+# --- wings -------------------------------------------------------------------------------
+
+IN, OUT = NX - 0.46, NX + 0.46
+root = beyond(ROOT)
+for face, edge, paint, k in ((above, lit_edge, "hull", 1), (below, low_edge, "dark", -1)):
+    inner = (face, root, within(IN), edge, tail_edge)
+    if k > 0:
+        panel("right", paint, *inner, to_lead(0.62), from_trail(0.60))
+        panel("right", paint, *inner, from_lead(0.62), from_trail(0.60), within(1.22, -0.18, -2))
+        panel("right", paint, *inner, from_lead(0.62), from_trail(0.60), beyond(1.22, -0.18, -2))
+    else:
+        panel("right", paint, *inner, to_lead(0.95), from_trail(0.60))
+        panel("right", paint, *inner, from_lead(0.95), from_trail(0.60))
+    panel("right", paint, *inner, to_trail(0.60), gap=0.016)
+    outer = (face, beyond(OUT), edge, tail_edge)
+    panel("right", paint, *outer, to_lead(0.46), from_trail(0.44), within(3.52))
+    panel("right", paint, *outer, from_lead(0.46), from_trail(0.44), within(3.52))
+    panel("right", paint, *outer, to_trail(0.44), within(3.52), gap=0.016)
+    panel("right", "accent" if k > 0 else "dark", *outer, beyond(3.52))
+lead_strip("right", float(lead_y(ROOT)) + 0.4, float(lead_y(IN)) - 0.10, lambda v: v[:, 0] - ROOT - HALF, lambda v: IN + 0.07 - v[:, 0], under=lambda x: (x - IN + 0.012) / 0.012)
+lead_strip("right", float(lead_y(OUT)) + 0.10, -3.42, lambda v: v[:, 0] - OUT + 0.07, under=lambda x: (OUT + 0.012 - x) / 0.012)
+trail_strip("right", ROOT + 0.006, IN - 0.006)
+trail_strip("right", OUT + 0.006, 3.97)
+say("wings")
+
+# --- nacelles ------------------------------------------------------------------------------
+
+CUTS = [1.24, 0.42, -0.50, -0.585, -1.74, -3.13, -3.36]
+FIN_AT = 0.548
+stub_s = lambda p: -(X(p) - NX) * math.sin(LEAN) + (p[:, 2] - NZ) * math.cos(LEAN)
+low_stub = true(lambda p, n: FIN_AT - stub_s(p))
+for i, paint in enumerate(("hull", "hull", "accent", "hull", "hull", "dark")):
+    panel("right", paint, cowl(), behind(CUTS[i]), ahead(CUTS[i + 1]), low_stub, r=0.02, fine=0.02 if paint == "accent" else 0, of=C)
+
+
+def petals(node, x, z, r, y, count, half=False):
+    """An iris of titanium: every blade its own, bowed, hotter towards the end."""
+    prof = Curve((0.0, 1.04), (0.45, 1.02), (1.0, 0.80))
+    inn = Curve((0.0, 0.95), (0.5, 0.92), (1.0, 0.765))
+    ln = 0.62 * (r / 0.30)
+    for k in range(count):
+        a0 = 2 * math.pi * (k + 0.5) / count
+        if half and math.cos(a0) < 0:
             continue
-        poly = cell_poly(c, sv, su, gap, rng, 0.07, chance, notch)
-        if poly is None:
+        w = math.pi / count * 0.93
+        ks = np.linspace(0, 1, 9)
+        rows, nor, ed = [], [], []
+        for u, lift, tilt in ((-1, -0.022, -1.2), (-0.97, 0.0, -0.5), (-0.55, 0.0, 0), (-0.12, 0.0, 0), (-0.09, 0.007, -0.35), (0.09, 0.007, 0.35), (0.12, 0.0, 0), (0.55, 0.0, 0), (0.97, 0.0, 0.5), (1, -0.022, 1.2)):
+            a = a0 + w * u
+            rr = (prof(ks) * r + lift)
+            rad, tan = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0, math.cos(a)])
+            rows.append(np.outer(rr, rad) + np.outer(y - ks * ln, [0, 1, 0]) + [x, 0, z])
+            sl = np.gradient(prof(ks) * r, ks * ln)
+            nor.append(unit(rad + np.outer(sl, [0, 1.0, 0]) + tan * tilt))
+        v, t, n, _ = weave(rows, nor)
+        Y.add(node, "heat", (v, t, n, np.tile(ks, 10)), rng.random())
+        # and the blade on the inside that it closes on
+        rows, nor = [], []
+        for u, lift in ((-1, 0), (-0.5, -0.006), (0, -0.008), (0.5, -0.006), (1, 0)):
+            a = a0 + math.pi / count * u
+            rad = np.array([math.cos(a), 0, math.sin(a)])
+            tan = np.array([-math.sin(a), 0, math.cos(a)])
+            rows.append(np.outer(inn(ks) * r + lift, rad) + np.outer(y - ks * ln * 0.985, [0, 1, 0]) + [x, 0, z])
+            nor.append(np.tile(-rad + tan * u * 0.7, (9, 1)))
+        v, t, n, _ = weave(rows, nor)
+        Y.add(node, "heat", (v, t, n, np.tile(0.35 + ks * 0.65, 5)), rng.random())
+        # lip between the two
+        a = np.array([a0 - w, a0, a0 + w])
+        c = np.column_stack([np.cos(a), np.zeros(3), np.sin(a)])
+        o = np.array([x, y - ln, z])
+        Y.add(node, "heat", (*weave([o + c * prof(1.0) * r, o + c * inn(1.0) * r + [0, ln * 0.015, 0]], [np.tile([0, -1.0, 0], (3, 1))] * 2)[:3], np.ones(6)), 0.5)
+    return ln
+
+
+def engine(node, x, z, r, y, count, half=False):
+    """What there is behind the iris: a liner, rings that hold the flame, and the flame."""
+    Y.add(node, "metal", spin([(r * 0.98, y + 0.05), (r * 1.075, y + 0.045), (r * 1.095, y + 0.02), (r * 1.095, y - 0.035), (r * 1.075, y - 0.05), (r * 1.0, y - 0.05)][::-1], x, z, 64, half, [0, 1, 0.4, 0.4, 1, 0]), 0.5)
+    ln = petals(node, x, z, r, y - 0.02, count, half)
+    ks = np.linspace(0, 1, 8)
+    seal = Curve((0.0, 1.04), (0.45, 1.02), (1.0, 0.80))(ks) * r - 0.021
+    Y.add(node, "black", spin(np.column_stack([seal, y - 0.02 - ks * ln * 0.99])[::-1], x, z, 64, half), 0.5)
+    liner = [(r * 0.95, y - 0.02)]
+    for k in range(6):
+        yy = y + 0.02 + k * 0.075
+        liner += [(r * (0.93 - k * 0.012), yy), (r * (0.93 - k * 0.012), yy + 0.05), (r * (0.89 - k * 0.012), yy + 0.056)]
+    Y.add(node, "black", spin(liner[::-1], x, z, 48, half), 0.5)
+    end = liner[-1][1]
+    Y.add(node, "engine", spin([(0.0, end - 0.01), (r * 0.87, end - 0.01)], x, z, 40, half), 0.5)
+    for q in (0.24, 0.48, 0.72):
+        g = r * 0.028
+        Y.add(node, "dark", spin([(r * q - g, end - 0.10), (r * q, end - 0.055), (r * q + g, end - 0.10), (r * q, end - 0.072), (r * q - g, end - 0.10)][::-1], x, z, 40, half), 0.5)
+    for k in range(12):
+        a = 2 * math.pi * (k + 0.5) / 12
+        if half and math.cos(a) < 0:
             continue
-        t = thick * rng.choice([0.75, 1.0, 1.0, 1.25])
-        B.add(node, paint((c[0] + c[1]) / 2, (c[2] + c[3]) / 2), plate(S, poly, t, bevel=0.0075, wear=0.014), rng.random(), mirror=mirror)
-        if detail:
-            fittings(node, S, c, t, mirror)
+        rad, tan = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0, math.cos(a)])
+        solid(node, "dark", *box_at(np.array([x, end - 0.08, z]) + rad * r * 0.52, tan, rad, np.array([0, 1.0, 0]), 0.009, r * 0.70, 0.02))
+    Y.add(node, "dark", spin([(0.0, end - 0.20), (r * 0.05, end - 0.16), (r * 0.11, end - 0.06), (r * 0.12, end)], x, z, 24, half), 0.5)
+    return y - ln
 
 
-def stripe(u):
-    return 0.52 < u < 0.92 or 1.02 < u < 1.12
+Y.add("right", "black", spin([(0.27, -3.385), (0.334, -3.385)], NX, NZ, 48), 0.5)
+q = section(-3.93, 40, 0.035, 0.0, 0.49)
+v, t, n = facet(np.vstack([[0, -3.93, 0], q]), [(0, i + 2, i + 1) for i in range(39)])
+Y.add("tail", "black", (v, t if n[0, 1] < 0 else t[:, ::-1], np.tile([0, -1.0, 0], (len(v), 1)), np.zeros(len(v))), 0.5)
+print("jet right", engine("right", NX, NZ, 0.300, -3.42, 18))
+print("jet tail", engine("tail", 0.0, 0.0, 0.330, -3.98, 20, True))
+
+# the way in: a blade of a lip, a spike to bring the air to its senses, a fan
+Y.add("right", "metal", spin([(0.300, 1.232), (0.2955, 1.30), (0.2860, 1.40), (0.2790, 1.432), (0.2735, 1.432), (0.2680, 1.40), (0.2600, 1.28), (0.2500, 1.08)], NX, NZ, 72, False, [0, 0, 0.6, 1, 1, 0.6, 0, 0]), 0.5)
+Y.add("right", "black", spin([(0.2500, 1.08), (0.2380, 0.84), (0.2300, 0.62)], NX, NZ, 48), 0.5)
+Y.add("right", "metal", spin([(0.0, 1.93), (0.012, 1.90), (0.050, 1.70), (0.098, 1.50)][::-1], NX, NZ, 48, False, [1, 0.5, 0, 0][::-1]), 0.4)
+Y.add("right", "dark", spin([(0.098, 1.495), (0.1000, 1.485), (0.1220, 1.385)][::-1], NX, NZ, 48), 0.4)
+Y.add("right", "metal", spin([(0.1235, 1.380), (0.1430, 1.27), (0.1520, 1.12), (0.1480, 0.95), (0.1250, 0.72)][::-1], NX, NZ, 48), 0.6)
+Y.add("right", "glowA", spin([(0.2360, 0.80), (0.2250, 0.80), (0.2250, 0.775), (0.2360, 0.775)], NX, NZ, 48), 0.5)
+Y.add("right", "black", spin([(0.0, 0.64), (0.235, 0.64)][::-1], NX, NZ, 32), 0.5)
+for k in range(22):
+    a = 2 * math.pi * k / 22
+    rad, tan = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0.0, math.cos(a)])
+    rows, nor = [], []
+    for u in np.linspace(0, 1, 5):
+        tw = math.radians(28 + 34 * u)
+        ch = tan * math.cos(tw) + np.array([0, 1.0, 0]) * math.sin(tw)
+        nn = np.cross(ch, rad)
+        o = np.array([NX, 0.70, NZ]) + rad * (0.115 + 0.115 * u)
+        rows.append(np.array([o - ch * 0.030, o + nn * 0.005, o + ch * 0.030]))
+        nor.append(np.array([nn - ch * 0.4, nn, nn + ch * 0.4]))
+    Y.add("right", "metal", weave(rows, nor), rng.random())
+for k in range(4):
+    a = math.pi / 4 + math.pi / 2 * k
+    rad, tan = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0.0, math.cos(a)])
+    solid("right", "metal", *box_at(np.array([NX, 1.06, NZ]) + rad * 0.14, tan, np.array([0, 1.0, 0]), rad, 0.012, 0.15, 0.105))
+say("engines")
+
+# --- fins ------------------------------------------------------------------------------------
+
+FA, FB = np.array([-math.sin(LEAN), 0, math.cos(LEAN)]), np.array([math.cos(LEAN), 0, math.sin(LEAN)])
+F0, F1 = 0.572, 1.56
 
 
-def paint_top(v, u):
-    if stripe(u):
-        return "accent"
-    return rng.choice(["hull", "dark"], p=[0.88, 0.12])
+def fin(slot, c0, c1, h0, h1, rnd, grow=0.0, node="right"):
+    up, dn, nu, nd = [], [], [], []
+    hs = np.linspace(h0, h1, max(2, int((h1 - h0) / 0.09)))
+    cs = np.linspace(0, 1, 13) ** (1.6 if c0 == 0 else 1.0) * (c1 - c0) + c0
+    rows, nor, ed = [], [], []
+
+    def at(h, c, s):
+        k = (h - F0) / (F1 - F0)
+        front, back = -1.24 - 1.42 * k, -3.10 - 0.44 * k
+        th = (0.050 * (1 - k) + 0.017 * k) * (1 - (1 - min(c / 0.35, 1)) ** 2.6) * (1 - 0.80 * float(step01(c, 0.3, 1.0))) + 0.0012 + grow
+        return np.array([NX, front + (back - front) * c, NZ]) + FA * h + FB * th * s
+
+    e = 0.004
+    loop = [(c, 1) for c in cs] + [(c, -1) for c in cs[::-1]]
+    for h in hs:
+        r, m = [], []
+        for c, s in loop:
+            p = at(h, c, s)
+            a, b = at(h + e, c, s) - at(h - e, c, s), at(h, min(c + e, 1), s) - at(h, max(c - e, 0), s)
+            r.append(p), m.append(unit(np.cross(a, b)) * 1.0)
+        m = np.array(m)
+        m *= np.sign(np.sum(m * FB, 1) * np.array([s for _, s in loop]))[:, None]
+        if c0 == 0:
+            m[0] = m[-1] = [0, 1.0, 0]
+        r.append(r[0]), rows.append(np.array(r)), nor.append(np.vstack([m, m[:1]]))
+    v, t, n, _ = weave(rows, nor)
+    Y.add(node, slot, (v, t, n, np.zeros(len(v))), rnd)
+    for h, s in ((h0, -1), (h1, 1)):
+        r = np.array([at(h, c, q) for c, q in loop])
+        solid(node, slot, r, [tuple(range(len(r)))[:: s]], rnd)
+    back = np.array([[at(h, c1, 1), at(h, c1, -1)] for h in hs])
+    solid(node, slot, *loft(list(back), closed=False), rnd)
 
 
-def paint_side(v, u):
-    if stripe(u):
-        return "accent"
-    return rng.choice(["dark", "hull"], p=[0.72, 0.28])
+k = np.linspace(0, 1, 40)
+ys = -1.18 - 1.96 * k
+w = np.minimum(0.064, 0.030 + 0.034 * np.sin(np.pi * k**0.72)) * np.sqrt(np.clip(1 - np.abs(2 * k - 1) ** 40, 0, 1))
+o = np.array([NX, 0, NZ]) + FA * (FIN_AT - 0.004) + np.outer(ys, [0, 1.0, 0])
+Y.add("right", "dark", weave([o + np.outer(w, FB), o - np.outer(w, FB)], [np.tile(FA, (40, 1))] * 2), 0.5)
+FT = 1.392
+fin("metal", 0.0, 0.085, F0, FT, 0.5)
+fin("hull", 0.092, 0.655, F0, FT, 0.5)
+fin("hull", 0.664, 0.985, F0 + 0.03, FT, 0.8)
+fin("accent", 0.0, 0.985, FT + 0.010, F1, 0.5)
+rows = []
+for h in np.linspace(F0 + 0.05, FT, 14):
+    k = (h - F0) / (F1 - F0)
+    o = np.array([NX, -3.10 - 0.44 * k + 0.012, NZ]) + FA * h
+    rows.append(np.array([o + FB * 0.0065, o + FB * 0.0065 - [0, 0.012, 0], o - FB * 0.0065 - [0, 0.012, 0], o - FB * 0.0065]))
+solid("right", "glowB", *loft(rows, closed=True, cap_start=True, cap_end=True))
+say("fins")
+
+# --- lights and probes --------------------------------------------------------------------------
+
+for x in (2.82, 3.02, 3.22, 3.42):
+    y = float(TRAIL(x))
+    z = float(np.mean(sheets(np.array([x]), np.array([y + 0.02]))))
+    solid("right", "metal", *tube([(x, y + 0.01, z), (x + 0.012, y - 0.16, z - 0.004)], [0.0035, 0.0012], 5))
+q, inn = outline(-2.98, -3.24, 0.03)
+rv, rn = [], []
+for a in np.linspace(-1.3, 1.3, 7):
+    zc = np.add(*sheets(q[:, 0], q[:, 1])) / 2
+    swell = np.sin(np.linspace(0, np.pi, len(q))) ** 0.5
+    o = np.column_stack([-inn, np.zeros(len(q))])
+    rv.append(np.column_stack([q + inn * 0.012, zc]) + (o * math.cos(a) * 0.030 + np.array([0, 0, 1.0]) * math.sin(a) * 0.018) * swell[:, None])
+    rn.append(o * math.cos(a) + np.array([0, 0, 1.0]) * math.sin(a))
+Y.add("right", "nav", weave(rv, rn), 0.5)
+
+# --- cockpit ----------------------------------------------------------------------------------------
 
 
-def paint_low(v, u):
-    return rng.choice(["hull", "dark"], p=[0.55, 0.45])
+def lathe_box(node, slot, o, x, y, z, sx, sy, sz, r=0.25, rnd=None):
+    """A cushion: a box with everything rounded off. Kept whole if it stands beside the middle."""
+    o, c = np.asarray(o, float), min(sx, sy) * r
+    rows = []
+    for k in (0, 0.5, 1.0):
+        a = math.pi / 2 * k
+        rows.append((rounded_rect(sx - 2 * c * (1 - math.cos(a)) * 0.9, sy - 2 * c * (1 - math.cos(a)) * 0.9, c, 4), sz - c + c * math.sin(a)))
+    rows.insert(0, (rounded_rect(sx, sy, c, 4), 0.0))
+    v, f = loft([np.column_stack([q, np.full(len(q), h)]) for q, h in rows], cap_end=True)
+    v = o + v[:, :1] * np.asarray(x) + v[:, 1:2] * np.asarray(y) + v[:, 2:] * np.asarray(z)
+    v, t, n = facet(v, f, 60)
+    if abs(o[0]) < 1e-6:  # on the middle: only the half that is ours
+        v, t, fresh = clip(np.hstack([v, n]), t, v[:, 0] + 1e-6)
+        v, n = v[:, :3], unit(v[:, 3:])
+        v[np.abs(v[:, 0]) < 1e-5, 0] = 0
+    Y.add(node, slot, (v, t, n, np.zeros(len(v))), rnd)
 
 
-# under-skin
-B.add("nose", "black", skin(hull, 0, 1, NOSE, 4.88, -0.03, None, 96, 26))
-B.add("tail", "black", skin(hull, 0, 1, -4.08, TAIL, -0.03, None, 96, 12))
-for node, a, b in (("top", -v2, v2), ("right", v2, v4), ("left", 1 - v4, 1 - v2), ("bottom", v4, 1 - v4)):
-    B.add(node, "black", skin(hull, a, b, TAIL + 0.02, NOSE - 0.02, -0.03, -0.075, 34, 26))
-    # what is on the inside, for when the shells come away: ribs, then pipework
-    # and equipment racked between them
-    for y in np.arange(TAIL + 0.3, NOSE - 0.1, 0.42):
-        q = np.array([(a + (b - a) * t, y) for t in np.linspace(0.06, 0.94, 22)])
-        p, _, _, n = hull.frame(q)
-        B.add(node, "metal", tube(p - n * 0.085, 0.018, 6))
-        for t in np.linspace(0.12, 0.88, 5 if b - a > 0.2 else 4):
-            for half in (0.13, 0.29):
-                if y + half > NOSE - 0.12 or rng.random() < 0.22:
-                    continue
-                o, tv, tu, m_ = (k[0] for k in hull.frame(np.array([[a + (b - a) * (t + rng.uniform(-0.03, 0.03)), y + half]])))
-                kind = rng.choice(["dark", "hull", "metal", "accent"], p=[0.5, 0.24, 0.2, 0.06])
-                sx, sy, h = rng.uniform(0.07, 0.13), rng.uniform(0.07, 0.17), rng.uniform(0.02, 0.07)
-                B.add(node, kind, box_at(o - m_ * 0.076, unit(tu), unit(tv), -m_, sx, sy, h, 0.18), rng.random())
-                if rng.random() < 0.34:
-                    B.add(node, rng.choice(["glowA", "glowB", "glowC"], p=[0.5, 0.35, 0.15]),
-                          box_at(o - m_ * (0.076 + h), unit(tu), unit(tv), -m_, sx * 0.6, 0.012, 0.004))
-    for t, m_, r_ in ((0.24, "metal", 0.014), (0.29, "accent", 0.010), (0.50, "metal", 0.020), (0.72, "metal", 0.012), (0.76, "dark", 0.018)):
-        ys = np.linspace(TAIL + 0.12, NOSE - 0.12, 30)
-        p, _, _, n = hull.frame(np.column_stack([np.full(30, a + (b - a) * t), ys]))
-        B.add(node, m_, tube(p - n * (0.104 + r_), r_, 6))
-
-for u0, u1, tag in ((NOSE + 0.01, 3.35, "nose"), (3.35, 4.35, "nose"), (TAIL + 0.03, NOSE - 0.03, None), (-4.06, TAIL - 0.01, "tail")):
-    long = tag is None
-    r, l = ("right", "left") if long else (tag, tag)
-    t = "top" if long else tag
-    b = "bottom" if long else tag
-    if tag != "nose":
-        panels(t, hull, CH, v1 - 0.002, u0, u1, paint_top, t, 1.1, 0.20, 0.35)
-    elif u0 > 3.3:
-        pass
-    panels(t, hull, v1 + 0.002, v2 - 0.006, u0, u1, paint_top, t, 1.9, 0.30, 0.42)
-    panels(r, hull, v2 + 0.006, v3 - 0.002, u0, u1, paint_side, l, 0.8, 0.22, bays=0.26)
-    panels(r, hull, v3 + 0.003, v4 - 0.003, u0, u1, paint_low, l, 1.6, 0.32, 0.35)
-    panels(b, hull, v4 + 0.003, 0.5, u0, u1, lambda v, u: "dark", b, 1.0, 0.3, bays=0.16)
-
-# nose cap
-for a, b in ((-v1, v1), (v1 + 0.004, v2 - 0.004), (v2 + 0.004, v3 - 0.004), (v3 + 0.004, v4 - 0.004), (v4 + 0.004, 0.5)):
-    m = None if a < 0 else "nose"
-    B.add("nose", "dark" if a in (v2 + 0.004,) or a > v3 else "hull",
-          plate(hull, [(a, 4.38), (b, 4.38), (b, 4.84), (a, 4.84)], 0.03), 0.5, mirror=m)
-
-# light strips down both flanks, broken where the shells part
-for u0, u1, node, other in ((2.52, 4.30, "nose", "nose"), (-2.6, 0.42, "top", "top"), (1.22, 2.3, "top", "top"), (-3.9, -2.9, "tail", "tail")):
-    B.add(node, "glowA", plate(hull, [(v2 - 0.0035, u0), (v2 + 0.0035, u0), (v2 + 0.0035, u1), (v2 - 0.0035, u1)], 0.030, bevel=0.006, wear=0.002), mirror=other)
-
-# spine: conduits in the channel along the back
-for x in (-0.026, 0.026):
-    ys = np.linspace(TAIL + 0.05, NOSE - 0.05, 40)
-    p, _, _, n = hull.frame(np.column_stack([np.full(40, x / 4.0), ys]))
-    B.add("top", "metal", tube(p + n * 0.012, 0.017, 7))
-for y in np.arange(TAIL + 0.2, NOSE - 0.1, 0.36):
-    p, tv, tu, n = (k[0] for k in hull.frame(np.array([[0.0, y]])))
-    B.add("top", rng.choice(["dark", "metal"]), box_at(p - n * 0.02, unit(tv), unit(tu), n, 0.11, rng.uniform(0.06, 0.16), 0.065), rng.random())
-
-# --- cockpit ---------------------------------------------------------------
-
-CANOPY = round_polygon([(0, 1), (0.52, 0.94), (0.95, 0.42), (1, -0.1), (0.9, -0.6), (-0.9, -0.6), (-1, -0.1), (-0.95, 0.42), (-0.52, 0.94)], 0.16, 6)
+def belt_x(y, up=0.0):
+    """How wide the canopy is where the glass starts."""
+    y = np.atleast_1d(np.asarray(y, float))
+    z = belt(y) + up
+    lo, hi = np.zeros(len(y)), np.full(len(y), 0.7)
+    for _ in range(30):
+        m = (lo + hi) / 2
+        out = body(np.column_stack([m, y, z])) > 0
+        hi, lo = np.where(out, m, hi), np.where(out, lo, m)
+    return lo
 
 
-def deck(y):
-    a, b1, b2, c = hull.dims(np.array([y]))
-    return float(c[0] + b1[0])
+EX, EY, EZ = np.eye(3)
+ys = np.linspace(4.17, NOSE + 0.012, 34)
+w = belt_x(ys, 0.004)
+edge_ = np.column_stack([w, ys, belt(ys) + 0.004])
+well = np.maximum(np.minimum(w - 0.045, 0.172) * step01(ys, 4.0, 3.70) * step01(ys, 2.44, 2.52), 0.0)
+ledge = np.column_stack([well, ys, belt(ys) - 0.006])
+floor = np.minimum(ledge[:, 2] - 0.012, 0.085 + 0.02 * (ys - 3))
+deck_ = [edge_, edge_ - [0.012, 0, 0.010], ledge]
+Y.add("nose", "dark", weave(deck_, [np.tile(EZ, (34, 1))] * 3), 0.3)
+wall = np.column_stack([well * 0.90, ys, floor])
+Y.add("nose", "black", weave([ledge, wall], [np.tile([-1.0, 0, 0.2], (34, 1))] * 2), 0.3)
+Y.add("nose", "black", weave([wall, wall * [0, 1, 1]], [np.tile(EZ, (34, 1))] * 2), 0.3)
+Y.add("nose", "glowA", weave([ledge + [-0.001, 0, -0.012], ledge + [-0.001, 0, -0.018]], [np.tile([-1.0, 0, 0], (34, 1))] * 2), 0.5)
+# the panel in front, and what it says
+tilt = lambda a: (np.array([0, -math.sin(math.radians(a)), math.cos(math.radians(a))]), np.array([0, math.cos(math.radians(a)), math.sin(math.radians(a))]))
+up_, fw = tilt(38)
+lathe_box("nose", "dark", (0, 3.60, 0.10), EX, EZ, -EY, 0.30, 0.16, 0.07, 0.2, 0.4)
+lathe_box("nose", "dark", (0, 3.70, 0.165), EX, EY, EZ, 0.33, 0.26, 0.045, 0.3, 0.7)
+for x, sx, m in ((0.0, 0.10, "glowA"), (0.098, 0.074, "glowB")):
+    q = np.array([(-sx / 2, -0.035), (sx / 2, -0.035), (sx / 2, 0.035), (-sx / 2, 0.035)]) * 0.94
+    p = np.array([x, 3.518, 0.158]) + q[:, :1] * EX + q[:, 1:] * EZ
+    p[:, 0] = np.maximum(p[:, 0], 0)
+    Y.add("nose", m, (p, np.array([[0, 1, 2], [0, 2, 3]]), np.tile(-EY, (4, 1)), np.zeros(4)), 0.5)
+lathe_box("nose", "dark", (0.0, 3.16, 0.085), EX, EY, EZ, 0.066, 0.56, 0.085, 0.25, 0.4)
+solid("nose", "metal", *tube([(0.0, 3.50, 0.150), (0.018, 3.40, 0.176), (0.060, 3.37, 0.186), (0.078, 3.375, 0.205)], 0.0085, 8))
+# two chairs, one behind the other
+for y0 in (3.10, 2.70):
+    u, n_ = tilt(20)
+    z0 = 0.095 + (3.10 - y0) * 0.16
+    lathe_box("nose", "seat", (0, y0 + 0.10, z0), EX, EY, EZ, 0.176, 0.20, 0.050, 0.3, 0.5)
+    lathe_box("nose", "seat", (0, y0 - 0.055, z0 + 0.150), EX, u, n_, 0.168, 0.26, 0.048, 0.32, 0.6)
+    lathe_box("nose", "seat", (0, y0 - 0.108, z0 + 0.300), EX, u, n_, 0.088, 0.070, 0.045, 0.4, 0.7)
+    lathe_box("nose", "accent", (0, y0 - 0.050, z0 + 0.150), EX, u, n_, 0.028, 0.25, 0.0525, 0.3, 0.5)
+    for sy, sz, o in ((0.24, 0.074, (0.082, y0 - 0.047, z0 + 0.140)),):
+        lathe_box("nose", "seat", o, EX, u, n_, 0.034, sy, sz, 0.45, 0.4)
+    lathe_box("nose", "seat", (0.082, y0 + 0.10, z0 + 0.02), EX, EY, EZ, 0.032, 0.20, 0.050, 0.45, 0.4)
+# behind them the glass has nothing to show
+ys = np.linspace(NOSE - 0.012, 1.262, 26)
+w = belt_x(ys, 0.004)
+e_ = np.column_stack([w, ys, belt(ys) + 0.004])
+Y.add("top", "dark", weave([e_, e_ * [0, 1, 1]], [np.tile(EZ, (26, 1))] * 2), 0.3)
+for y in np.arange(1.62, 2.40, 0.13):
+    lathe_box("top", "metal", (0, y, float(belt(y)) + 0.004), EX, EY, EZ, float(belt_x(y)[0]) * 1.5, 0.05, 0.02, 0.3)
+
+# --- the frames the skin hangs on, and the faces it parts at -------------------------------------------
 
 
-can = Hull(CANOPY, [
-    (2.46, 0.20, 0.07, 0.12, deck(2.46) + 0.00), (2.62, 0.29, 0.17, 0.12, deck(2.62) + 0.00), (2.95, 0.335, 0.235, 0.12, deck(2.95)),
-    (3.35, 0.30, 0.215, 0.12, deck(3.35)), (3.80, 0.215, 0.14, 0.10, deck(3.80)), (4.12, 0.12, 0.055, 0.06, deck(4.12)), (4.26, 0.05, 0.01, 0.03, deck(4.26)),
-])
-B.add("nose", "glass", skin(can, 0, 1, 2.48, 4.25, 0.0, None, 60, 30))
-c1, c2 = v_of(can, (0.95, 0.42)), v_of(can, (0.52, 0.94))
-for y, w in ((2.50, 0.07), (2.84, 0.035), (3.34, 0.035), (3.86, 0.035)):
-    B.add("nose", "dark", plate(can, [(-0.27, y), (0.27, y), (0.27, y + w), (-0.27, y + w)], 0.014, 0.01, 0.005, 0.004, maxseg=0.06), 0.4)
-for a in (c2, c1 + 0.02):
-    B.add("nose", "dark", plate(can, [(a - 0.007, 2.52), (a + 0.007, 2.52), (a + 0.007, 4.16), (a - 0.007, 4.16)], 0.012, 0.01, 0.004, 0.003, maxseg=0.12), 0.4, mirror="nose")
-# chin sensor
-B.add("nose", "dark", moved(lathe([(0.10, 0), (0.12, 0.03), (0.12, 0.10), (0.07, 0.15)], 24), (0, 3.7, -0.36), rot("X", 180)))
-B.add("nose", "glowB", moved(lathe([(0.045, 0), (0.045, 0.012), (0, 0.02)], 20), (0, 3.7, -0.505), rot("X", 180)))
-for x in (0.30,):
-    B.add("nose", "metal", tube([(x, 3.55, -0.24), (x, 4.35, -0.24), (x, 5.05, -0.24)], [0.028, 0.022, 0.014], 10), mirror="nose")
-    B.add("nose", "black", tube([(x, 3.45, -0.24), (x, 4.0, -0.24)], 0.045, 10), mirror="nose")
-
-# --- wings: the two brackets -----------------------------------------------
-
-BLADE = round_polygon([(0, 0.5), (-0.30, 0.5), (-0.5, 0.08), (-0.5, -0.08), (-0.28, -0.5), (0.26, -0.5), (0.5, -0.06), (0.5, 0.05), (0.27, 0.5)], 0.02, 3)
-front = Wing(BLADE, (0.52, 1.42, 0.02), (3.30, -0.72, -0.36), (1.42, 0.86), (0.26, 0.17))
-back = Wing(BLADE, (0.56, -2.62, 0.04), (3.30, -1.62, -0.36), (0.86, 0.74), (0.25, 0.16))
+def ring_frame(y, a=0.085, b=0.160, w=0.030, slot="metal"):
+    out, in_ = section(y, 41, a, -0.03, 0.62), section(y, 41, b, -0.03, 0.56)
+    rows = [out + [0, w / 2, 0], out - [0, w / 2, 0], in_ - [0, w / 2, 0], in_ + [0, w / 2, 0], out + [0, w / 2, 0]]
+    solid("frame", slot, *loft(rows, closed=False), 0.5, 30)
+    lip = section(y, 41, a + 0.004, -0.03, 0.62), section(y, 41, a + 0.018, -0.03, 0.62)
+    for s in (1, -1):
+        rows = [lip[0] + [0, s * w / 2, 0], lip[0] + [0, s * (w / 2 + 0.014), 0], lip[1] + [0, s * (w / 2 + 0.014), 0], lip[1] + [0, s * w / 2, 0]]
+        solid("frame", "dark", *loft(rows if s > 0 else rows[::-1], closed=False), 0.6, 30)
 
 
-def wing(S, node, other, lead):
-    B.add(node, "black", skin(S, 0, 1, 0.0, 1.0, -0.018, None, 72, 10), mirror=other)
-    t0, t1 = v_of(S, (0.27, 0.5)) - 1, v_of(S, (-0.30, 0.5))
-    b0, b1 = v_of(S, (-0.28, -0.5)), v_of(S, (0.26, -0.5))
-    le0, le1 = v_of(S, (0.5, 0.05)), v_of(S, (0.27, 0.5))
-    te0, te1 = v_of(S, (-0.30, 0.5)), v_of(S, (-0.5, 0.08))
-
-    def paint(v, u):
-        if 0.60 < u < 0.74:
-            return "accent"
-        return rng.choice(["hull", "dark"], p=[0.84, 0.16])
-
-    panels(node, S, t0 + 0.004, t1 - 0.004, 0.10, 0.92, paint, other, 0.95, 0.26, thick=0.026, bays=0.12)
-    panels(node, S, b0 + 0.004, b1 - 0.004, 0.10, 0.92, lambda v, u: rng.choice(["dark", "hull"], p=[0.7, 0.3]), other, 1.1, 0.36, thick=0.024, bays=0.12)
-    for (a, b, glow) in ((le0, le1, lead), (te0, te1, not lead)):
-        us = np.linspace(0.10, 0.92, 6)
-        for u0, u1 in zip(us[:-1], us[1:]):
-            B.add(node, "hull" if glow else "dark", plate(S, [(a + 0.004, u0 + 0.004), (b - 0.004, u0 + 0.004), (b - 0.004, u1 - 0.004), (a + 0.004, u1 - 0.004)], 0.02), rng.random(), mirror=other)
-    # the lit edge that draws the bracket
-    e = v_of(S, (0.5, -0.0)) if lead else v_of(S, (-0.5, 0.0))
-    B.add(node, "glowA", plate(S, [(e - 0.010, 0.10), (e + 0.010, 0.10), (e + 0.010, 0.93), (e - 0.010, 0.93)], 0.022, bevel=0.006, wear=0.002), mirror=other)
+for y in (-2.62, -1.72, -0.98, 0.92, 1.62, 2.28):
+    ring_frame(y)
+for i in (6, 15, 25, 34):
+    path = np.array([section(y, 41, 0.120, -0.03, 0.60)[i] for y in np.linspace(TAIL + 0.03, NOSE - 0.03, 22)])
+    solid("frame", "metal" if i % 2 else "dark", *tube(path, 0.0155, 8), 0.5, 60)
+    if i in (15, 25):
+        solid("frame", "glowA" if i == 15 else "glowB", *tube(path * [0.94, 1, 0.94], 0.0045, 5), 0.5, 80)
 
 
-wing(front, "right", "left", True)
-wing(back, "right", "left", False)
-# root fairings
-for y, ln in ((1.42, 1.62), (-2.62, 1.02)):
-    e = ln / 2
-    pod = round_polygon([(-0.12, -e - 0.30), (0.04, -e - 0.22), (0.135, -e + 0.14), (0.135, e - 0.14), (0.04, e + 0.26), (-0.12, e + 0.36)], 0.05, 3)
-    B.add("right", "dark", moved(slab(pod, -0.165, 0.165, 0.06, 3), (0.70, y, 0.03)), 0.3, mirror="left")
-    B.add("right", "hull", moved(slab(pod * [0.62, 0.80], 0, 0.028, 0.01, 2, False), (0.69, y, 0.185)), 0.6, mirror="left")
-    for k in range(4):
-        B.add("right", "black", box_at(np.array([0.70, y - ln * 0.24 + ln * 0.16 * k, 0.208]), np.array([1, 0, 0]), np.array([0, 1, 0]), np.array([0, 0, 1]), 0.09, 0.022, 0.010), mirror="left")
+def bulkhead(node, y, s, light):
+    """The face a part of the ship closes with. s: the way it looks along Y."""
+    cz = -0.03
+    face = lambda v, f: Y.add(node, "dark", (lambda a, t, n: (a, t, n, np.zeros(len(a))))(*facet(v, f, 30)), 0.35)
+    q = [section(y, 61, d, cz, 0.70) for d in (0.030, 0.052, 0.060, 0.090, 0.098)]
+    h = [0.0, 0.028, 0.034, 0.034, 0.006]
+    rows = [a + [0, s * b, 0] for a, b in zip(q, h)]
+    solid(node, "metal", *loft(rows if s < 0 else rows[::-1], closed=False), 0.5, 30)
+    c = np.array([[0, y + s * 0.006, cz]])
+    f = [(0, i + 2, i + 1) if s < 0 else (0, i + 1, i + 2) for i in range(60)]
+    face(np.vstack([c, rows[-1]]), f)
+    disc = lambda prof, m, seg=56: Y.add(node, m, spin([(r, y + s * k) for r, k in (prof if s > 0 else prof)][:: (-1 if s > 0 else 1)], 0, cz, seg, True), 0.5)
+    disc([(0.0, 0.020), (0.085, 0.020), (0.10, 0.038), (0.150, 0.038), (0.160, 0.006)], "metal")
+    disc([(0.0, 0.024), (0.055, 0.024), (0.062, 0.018)], light)
+    disc([(0.190, 0.006), (0.196, 0.040), (0.210, 0.052), (0.262, 0.052), (0.276, 0.040), (0.282, 0.006)], "dark")
+    disc([(0.286, 0.006), (0.286, 0.022), (0.298, 0.022), (0.298, 0.006)], light)
+    out = np.array([0, s * 1.0, 0])
+    for k in range(8):
+        a = 2 * math.pi * (k + 0.5) / 8
+        if math.cos(a) < 0:
+            continue
+        r = np.array([math.cos(a), 0, math.sin(a)])
+        o = np.array([0, y, cz])
+        solid(node, "metal", *tube([o + r * 0.236 + out * 0.03, o + r * 0.236 + out * 0.105], [0.021, 0.016], 12), 0.5, 40)
+        solid(node, "metal", *tube([o + r * 0.236 + out * 0.105, o + r * 0.236 + out * 0.112], [0.010, 0.006], 12), 0.5, 40)
+    k = 0
+    for a in np.linspace(-1.45, 1.45, 15):
+        r = np.array([math.cos(a), 0, math.sin(a)])
+        far = float(np.interp(a, np.linspace(-np.pi / 2, np.pi / 2, 61), np.hypot(rows[-1][:, 0], rows[-1][:, 2] - cz)))
+        ln = far - 0.03 - 0.312
+        if ln < 0.03:
+            continue
+        t_ = np.cross(out, r)
+        for j in range(max(1, int(ln / 0.10))):
+            m = min(0.085, ln)
+            solid(node, ("dark", "metal", "hull")[k % 3], *box_at(np.array([0, y + s * 0.004, cz]) + r * (0.318 + m / 2 + j * 0.10), r, t_, out, m * 0.86, 0.040, 0.014 + 0.012 * (k % 4)), None)
+            k += 1
 
-# --- nacelles --------------------------------------------------------------
 
-NX, NZ = 3.42, -0.38
-nac = Lathe([(-3.02, 0.25), (-2.70, 0.315), (-2.15, 0.36), (-1.20, 0.385), (-0.30, 0.385), (0.35, 0.36), (0.86, 0.315), (1.20, 0.27)], (NX, 0, NZ))
-B.add("right", "black", skin(nac, 0, 1, -2.98, 1.12, -0.022, None, 48, 24), mirror="left")
-for u0, u1, k in ((-2.84, -2.08, 8), (-1.93, -0.42, 6), (-0.22, 0.62, 7)):
-    for i in range(k):
-        for c in cells(i / k, (i + 1) / k, u0, u1, 2.3, 1, rng, 1.3, 0.26, 0.4):
-            poly = cell_poly(c, 2.3, 1, 0.014, rng, 0.06, 0.3, 0.1)
-            if poly is not None:
-                if rng.random() < 0.08:
-                    bay(B, "right", nac, c, rng, "left")
-                else:
-                    B.add("right", rng.choice(["hull", "dark"], p=[0.76, 0.24]), plate(nac, poly, 0.022, bevel=0.007, wear=0.012, maxseg=0.12), rng.random(), mirror="left")
-                    fittings("right", nac, c, 0.022, "left")
+bulkhead("nose", NOSE, -1, "glowA")
+bulkhead("tail", TAIL, 1, "glowC")
+
+# the face of a wing where it leaves the hull
+ys = np.linspace(float(lead_y(ROOT)) - 0.12, float(TRAIL(ROOT)) + 0.10, 70)
+x0 = ROOT + 0.014
+hi, lo_ = height(x0, ys, 1) - 0.030, height(x0, ys, -1) + 0.030
+holes = [(0.55, 0.095), (-0.02, 0.120), (-0.62, 0.125), (-1.24, 0.120), (-1.84, 0.105), (-2.40, 0.080)]
+mid_z = lambda y: float((np.interp(-y, -ys, hi) + np.interp(-y, -ys, lo_)) / 2)
+circle = lambda c, r, n=28: np.array([(c[0] + r * math.cos(a), c[1] + r * math.sin(a)) for a in np.linspace(0, 2 * np.pi, n, endpoint=False)])
+v, t = sheet(np.vstack([np.column_stack([ys, hi]), np.column_stack([ys, lo_])[::-1]]), [circle((y, mid_z(y)), r) for y, r in holes], spacing=0.16)
+v3 = np.column_stack([np.full(len(v), x0), v])
+Y.add("right", "dark", (v3, orient(v3, t, np.tile(-EX, (len(v), 1))), np.tile(-EX, (len(v), 1)), np.zeros(len(v))), 0.5)
+back = np.vstack([np.column_stack([np.full(70, x0 + 0.055), ys, hi]), np.column_stack([np.full(70, x0 + 0.055), ys, lo_])])
+Y.add("right", "black", weave([back[:70], back[70:]], [np.tile(-EX, (70, 1))] * 2), 0.5)
+
+
+def spin_x(profile, x, y, z, seg=32):
+    v, t, n, e = spin(profile, 0, 0, seg)
+    sw = lambda a: np.column_stack([-a[:, 1], a[:, 0], a[:, 2]])
+    return sw(v) + [x, y, z], t, sw(n), e
+
+
+for y, r in holes:
+    Y.add("right", "metal", spin_x([(r + 0.014, 0.0), (r + 0.012, 0.010), (r, 0.012), (r - 0.006, 0.004), (r - 0.006, -0.05)], x0, y, mid_z(y)), 0.5)
+for y in (0.28, -0.32, -0.93, -1.54, -2.12):
+    Y.add("right", "metal", spin_x([(0.034, 0.0), (0.032, 0.045), (0.024, 0.055), (0.0, 0.055)], x0, y, mid_z(y), 24), 0.5)
+    Y.add("right", "glowA" if y > -1 else "glowB", spin_x([(0.046, 0.003), (0.040, 0.006), (0.036, 0.003)], x0, y, mid_z(y), 24), 0.5)
+
+# --- what is inside --------------------------------------------------------------------------------------
+
+
+class Whole:
+    """The older modules were written whole and with another set of tools."""
+
+    def add(self, node, slot, part, rnd=0.5, edge=None, mirror=None):
+        v, t, n = facet(part[0], part[1], 45)
+        Y.add(node, slot, (v, t, n, np.zeros(len(v))), rnd)
 
 
 def ring(profile, seg=48):
@@ -286,74 +826,7 @@ def ring(profile, seg=48):
     return np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), f
 
 
-def put(node, m, part, x, y, z, other=None):
-    B.add(node, m, moved(part, (x, y, z)), mirror=other)
-
-
-def band(r, y0, y1, h=0.03):
-    return ring([(r - 0.04, y0), (r + h * 0.6, y0), (r + h, y0 + 0.012), (r + h, y1 - 0.012), (r + h * 0.6, y1), (r - 0.04, y1)])
-
-
-for y0, y1, r in ((-2.07, -1.95, 0.365), (-0.40, -0.24, 0.385)):
-    put("right", "metal", band(r, y0, y1), NX, 0, NZ, "left")
-put("right", "glowA", band(0.382, -0.342, -0.298, 0.036), NX, 0, NZ, "left")
-# intake
-put("right", "metal", ring([(0.34, 0.66), (0.325, 1.04), (0.306, 1.22), (0.276, 1.27), (0.252, 1.20), (0.232, 1.02), (0.220, 0.70)][::-1]), NX, 0, NZ, "left")
-put("right", "dark", ring([(0.105, 0.70), (0.090, 0.92), (0.05, 1.06), (0.0, 1.09)][::-1]), NX, 0, NZ, "left")
-put("right", "black", ring([(0.222, 0.72), (0.0, 0.72)][::-1]), NX, 0, NZ, "left")
-put("right", "glowB", ring([(0.226, 0.86), (0.229, 0.90), (0.214, 0.90), (0.214, 0.86)]), NX, 0, NZ, "left")
-for k in range(14):
-    a = 2 * math.pi * k / 14
-    x, z = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0.0, math.cos(a)])
-    blade = moved(slab(rounded_rect(0.13, 0.10, 0.02, 1), -0.006, 0.006, 0.003, 1), (0.155, 0, 0), rot("X", 35))
-    B.add("right", "metal", place(blade, np.array([NX, 0.80, NZ]), x, np.array([0, 1.0, 0]), z), mirror="left")
-
-
-def nozzle(node, x, y, z, r, other=None, petals=16):
-    """Exhaust: a ring of petals around a lit throat."""
-    put(node, "dark", ring([(r * 0.62, y + 0.34), (r * 0.80, y + 0.20), (r * 0.98, y + 0.02), (r * 0.93, y - 0.02), (r * 0.74, y + 0.16), (r * 0.60, y + 0.30)]), x, 0, z, other)
-    put(node, "engine", ring([(0.0, y + 0.19), (r * 0.36, y + 0.185), (r * 0.68, y + 0.17)], 40), x, 0, z, other)
-    put(node, "metal", ring([(r * 0.44, y + 0.18), (r * 0.48, y + 0.15), (r * 0.52, y + 0.18)], 40), x, 0, z, other)
-    put(node, "dark", ring([(0.0, y + 0.05), (r * 0.10, y + 0.09), (r * 0.15, y + 0.19)], 24), x, 0, z, other)
-    for k in range(petals):
-        a = 2 * math.pi * (k + 0.5) / petals
-        rad = np.array([math.cos(a), 0, math.sin(a)])
-        tan = np.array([-math.sin(a), 0, math.cos(a)])
-        w = 2 * math.pi * r / petals * 0.80
-        axis = unit(np.array([0, -1.0, 0]) + rad * 0.16)
-        out = unit(rad - axis * np.dot(rad, axis))
-        petal = slab(rounded_rect(w, 0.40, 0.03, 2), 0, 0.03, 0.01, 2)
-        B.add(node, "metal" if k % 2 else "dark", place(petal, np.array([x, y + 0.16, z]) + rad * r * 0.90, tan, axis, out) if np.dot(np.cross(tan, axis), out) > 0 else
-              place(petal, np.array([x, y + 0.16, z]) + rad * r * 0.90, -tan, axis, out), rng.random(), mirror=other)
-
-
-nozzle("right", NX, -3.26, NZ, 0.30, "left")
-nozzle("tail", 0, -4.36, 0.0, 0.40)
-for x, z in ((0.40, 0.17), (0.40, -0.19)):
-    nozzle("tail", x, -4.22, z, 0.105, "tail", 8)
-
-for y, z, m in ((0.52, 0.372, "glowB"), (-1.2, 0.392, "glowA"), (-2.45, 0.35, "glowB")):
-    B.add("right", m, box_at(np.array([NX + z, y, NZ]), np.array([0, 0, 1.0]), np.array([0, 1.0, 0]), np.array([1.0, 0, 0]), 0.035, 0.13, 0.016), mirror="left")
-
-# --- fins ------------------------------------------------------------------
-
-FIN = round_polygon([(0, 0.5), (-0.42, 0.42), (-0.5, 0), (-0.42, -0.42), (0.30, -0.5), (0.5, 0), (0.30, 0.5)], 0.03, 3)
-fin = Wing(FIN, (0.40, -3.16, 0.36), (0.92, -3.86, 1.30), (1.30, 0.52), (0.10, 0.045), up=unit(np.array([-0.94, 0, 0.52])))
-B.add("tail", "black", skin(fin, 0, 1, 0, 1, -0.008, None, 40, 8), mirror="tail")
-for a, b, m in ((v_of(fin, (0.30, 0.5)) - 1, v_of(fin, (-0.42, 0.42)), "hull"), (v_of(fin, (-0.42, -0.42)), v_of(fin, (0.30, -0.5)), "hull")):
-    panels("tail", fin, a + 0.006, b - 0.006, 0.06, 0.97, lambda v, u: "accent" if u > 0.80 else rng.choice(["hull", "dark"], p=[0.8, 0.2]), "tail", 0.9, 0.22, thick=0.012, bays=0, gap=0.012, detail=False)
-e = v_of(fin, (-0.5, 0))
-B.add("tail", "glowB", plate(fin, [(e - 0.02, 0.1), (e + 0.02, 0.1), (e + 0.02, 0.97), (e - 0.02, 0.97)], 0.012, bevel=0.004, wear=0.002), mirror="tail")
-
-# --- what is inside --------------------------------------------------------
-
-for x in (0.25,):
-    for z in (0.22, -0.22):
-        B.add("frame", "metal", tube([(x, TAIL - 0.1, z), (x, 0, z), (x, NOSE + 0.1, z)], 0.024, 8), mirror="frame")
-for y in (-2.68, -0.98, 0.92, 2.34):
-    B.add("frame", "dark", ring([(0.30, y - 0.035), (0.44, y - 0.035), (0.455, y - 0.02), (0.455, y + 0.02), (0.44, y + 0.035), (0.30, y + 0.035), (0.30, y - 0.035)], 40))
-    B.add("frame", "metal", ring([(0.27, y - 0.02), (0.31, y - 0.045), (0.31, y + 0.045), (0.27, y + 0.02), (0.27, y - 0.02)], 40))
-
+B = Whole()
 # signal bus: radial boards around a hub, receivers up front
 B.add("bus", "metal", ring([(0.0, 1.08), (0.10, 1.08), (0.12, 1.12), (0.12, 2.02), (0.09, 2.08), (0.0, 2.08)][::-1], 28))
 for k in range(12):
@@ -430,126 +903,95 @@ for k in range(6):
         B.add("data", m, box_at(np.array([0, y - 0.045, 0]) + r * 0.368, t, np.array([0, 1.0, 0]), r, 0.05, 0.018, 0.008), rng.random())
 B.add("data", "metal", ring([(0.0, -2.62), (0.10, -2.62), (0.10, -1.05), (0.0, -1.05)], 24))
 
-# --- bulkheads: the faces the hull parts at ---------------------------------
+# --- what the panels are laid on ---------------------------------------------------------------------
 
 
-def bulkhead(node, y, s, glow_):
-    """s is the way the face looks along Y."""
-    vs = np.linspace(0, 1, 97)[:-1]
-    p0 = hull.frame(np.column_stack([vs, np.full(96, y)]))[0]
-    c = p0.mean(axis=0)
-    loops = []
-    for k, d in ((0.955, -0.01), (0.955, 0.045), (0.935, 0.055), (0.865, 0.055), (0.85, 0.045), (0.85, 0.0)):
-        q = c + (p0 - c) * k
-        q[:, 1] = y + s * d
-        loops.append(q[::-1] if s > 0 else q)
-    B.add(node, "metal", loft(loops))
-    up, rt, out = np.array([0, 0, 1.0]), np.array([1.0, 0, 0]), np.array([0, s * 1.0, 0])
-    cz = c[2]
+def under_depth(v):
+    up, lo = sheets(v[:, 0], v[:, 1])
+    return np.where(np.abs(X(v) - NX) < 0.44, 0.040, np.minimum(0.040, 0.40 * (up - lo)))
 
-    def disc(profile, m, seg=48):
-        # (radius, height above the face)
-        prof = [(r, y + s * h) for r, h in profile]
-        v, f = ring(prof[::-1] if s > 0 else prof, seg)
-        B.add(node, m, (np.asarray(v) + np.array([0, 0, cz]), f))
 
-    disc([(0.0, 0.012), (0.085, 0.012), (0.10, 0.03), (0.155, 0.03), (0.165, 0.0)], "metal")
-    disc([(0.0, 0.016), (0.055, 0.016), (0.06, 0.010)], glow_)
-    disc([(0.195, 0.0), (0.20, 0.035), (0.215, 0.045), (0.285, 0.045), (0.30, 0.035), (0.305, 0.0)], "dark")
-    disc([(0.307, 0.0), (0.307, 0.018), (0.322, 0.018), (0.322, 0.0)], glow_)
-    for k in range(8):
-        a = 2 * math.pi * (k + 0.5) / 8
-        r = rt * math.cos(a) + up * math.sin(a)
-        t = np.cross(out, r)
-        o = np.array([0, y, cz])
-        # docking pins, and the sockets they leave
-        B.add(node, "metal", tube([o + r * 0.25 + out * 0.03, o + r * 0.25 + out * 0.10], [0.022, 0.017], 10))
-        # how far the face goes in this direction
-        far = min(np.linalg.norm(q - c) for q in p0 if np.dot(unit(q - c), r) > 0.985) if any(np.dot(unit(q - c), r) > 0.985 for q in p0) else 0.36
-        ln = far * 0.85 - 0.335
-        if ln > 0.03:
-            B.add(node, "dark", box_at(o + r * (0.335 + ln / 2), r, t, out, ln, 0.035, 0.035), rng.random())
-    for q in p0[::6]:
-        d = q - c
-        if np.linalg.norm(d) * 0.79 < 0.36:
+body_only = lambda p, n: 0.6 - np.abs(p[:, 0])
+no_glass = lambda p, n, g=glass(0.02): -g(p, n)
+no_window = lambda p, n: np.maximum(np.maximum(X(p) - 0.115, np.maximum(p[:, 1] - 0.41, -1.45 - p[:, 1])), -p[:, 2])
+near = from_lead(0.035)
+for node, fields in {
+    "nose": (ahead(NOSE + 0.004), behind(4.86), near, no_glass),
+    "top": (above, behind(NOSE - 0.004), ahead(TAIL + 0.004), within(ROOT - 0.004), near, no_glass, no_window),
+    "bottom": (below, behind(NOSE - 0.004), ahead(TAIL + 0.004), within(ROOT - 0.004), near),
+    "tail": (behind(TAIL - 0.004), within(ROOT - 0.004), from_trail(0.02)),
+    "right": (beyond(ROOT + 0.004), lambda p, n: np.maximum(np.minimum(near(p, n), tail(p, n)), cowl(0.40)(p, n)), behind(1.24), ahead(-3.37), lambda p, n: 0.43 - stub_s(p)),
+}.items():
+    tail = from_trail(0.02)
+    part = U.under(both(*fields, r=0.004), under_depth, node in ("top", "bottom", "nose", "tail"))
+    Y.add(node, "shell", part, 0.5)
+say("under")
+
+# --- write -------------------------------------------------------------------------------------------
+
+NODES = {
+    "nose": (0, NOSE, 0), "tail": (0, TAIL, 0), "top": (0, 0, 0.3), "bottom": (0, 0, -0.3), "right": (ROOT, 0, 0), "frame": (0, 0, 0),
+    "bus": (0, 1.55, 0), "core": (0, -0.03, 0), "data": (0, -1.85, 0), "gima": (0, -0.03, 0), "gimb": (0, -0.03, 0), "gimc": (0, -0.03, 0),
+}
+M = Y.joined()
+
+
+def bake(samples, reach=1.1):
+    """How much of the surroundings every point can see. Done with the ship
+    standing open, or the faces it parts at would come out black."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = samples
+    sc.render.threads_mode, sc.render.threads = "FIXED", 6
+    sc.world = bpy.data.worlds.new("w")
+    sc.world.light_settings.distance = reach
+    apart = {"nose": (0, 5, 0), "tail": (0, -5, 0), "top": (0, 0, 5), "bottom": (0, 0, -5), "right": (7, 0, 0), "bus": (0, 1, 0), "data": (0, -1, 0), "gima": (0, 60, 0), "gimb": (0, 70, 0), "gimc": (0, 80, 0), "frame": (0, 40, 0)}
+    made = []
+    for (node, slot), (v, t, n, c) in M.items():
+        if slot in ("glass", "engine", "nav", "ember", "reactor") or slot.startswith("glow"):
             continue
-        r = unit(d)
-        B.add(node, rng.choice(["hull", "dark", "metal"], p=[0.4, 0.4, 0.2]), box_at(np.array([q[0] * 0.0 + c[0] + d[0] * 0.77, y, c[2] + d[2] * 0.77]), r, np.cross(out, r), out, 0.05, 0.06, rng.uniform(0.012, 0.035)), rng.random())
+        me = bpy.data.meshes.new(node + slot)
+        me.vertices.add(len(v)), me.loops.add(len(t) * 3), me.polygons.add(len(t))
+        me.vertices.foreach_set("co", (v + apart.get(node, (0, 0, 0))).astype("f4").ravel())
+        me.loops.foreach_set("vertex_index", t.astype("i4").ravel())
+        me.polygons.foreach_set("loop_start", np.arange(0, len(t) * 3, 3, dtype="i4"))
+        me.update()
+        me.shade_smooth()
+        me.normals_split_custom_set_from_vertices([tuple(q) for q in unit(n)])
+        me.color_attributes.active_color = me.color_attributes.new("AO", "FLOAT_COLOR", "POINT")
+        ob = bpy.data.objects.new(node + slot, me)
+        sc.collection.objects.link(ob)
+        ob.select_set(True)
+        if node in ("nose", "tail", "top", "bottom", "frame"):
+            other = bpy.data.objects.new(node + slot + "-", me)
+            other.scale = (-1, 1, 1)
+            sc.collection.objects.link(other)
+        made.append(((node, slot), ob))
+    bpy.context.view_layer.objects.active = made[0][1]
+    bpy.ops.object.bake(type="AO", target="VERTEX_COLORS", use_clear=True)
+    for key, ob in made:
+        v, t, n, c = M[key]
+        a = np.empty(len(v) * 4)
+        ob.data.color_attributes["AO"].data.foreach_get("color", a)
+        a = a[0::4]
+        # what is left of the noise goes when neighbours compare notes
+        e = edges_of(t)
+        deg = np.bincount(e.ravel(), minlength=len(v)) + 2.0
+        for _ in range(2):
+            q = a * 2
+            np.add.at(q, e[:, 0], a[e[:, 1]])
+            np.add.at(q, e[:, 1], a[e[:, 0]])
+            a = q / deg
+        c[:, 0] = a
 
 
-bulkhead("nose", NOSE, -1, "glowA")
-bulkhead("tail", TAIL, 1, "glowC")
-
-# --- lettering -------------------------------------------------------------
-
-
-def decal(node, S, v, u, body, size, right, m="decal", font=SANS, lift=0.034, bold=0.012):
-    p, _, _, n = (k[0] for k in S.frame(np.array([[v, u]])))
-    x = unit(np.asarray(right, float) - n * np.dot(right, n))
-    y = np.cross(n, x)
-    B.add(node, m, place(text_mesh(body, size, font, 0.002, bold), p + n * lift, x, y, n))
-
-
-side_v = (v3 + v4) / 2 - 0.015
-decal("right", hull, side_v, -0.55, "PM-01", 0.34, (0, 1, 0), "decal", lift=0.031)
-decal("left", hull, 1 - side_v, -0.55, "PM-01", 0.34, (0, -1, 0), "decal", lift=0.031)
-
-# --- write -----------------------------------------------------------------
-
-root = empty("ship")
-NODES = {n: empty(n, loc, root) for n, loc in {
-    "nose": (0, 2.42, 0), "tail": (0, -2.78, 0), "top": (0, 0, 0.3), "bottom": (0, 0, -0.3), "left": (-0.7, 0, 0), "right": (0.7, 0, 0),
-    "frame": (0, 0, 0), "bus": (0, 1.55, 0), "core": (0, -0.03, 0), "data": (0, -1.85, 0),
-    "gima": (0, -0.03, 0), "gimb": (0, -0.03, 0), "gimc": (0, -0.03, 0),
-}.items()}
-bpy.context.view_layer.update()
-objs = B.flush(MATS, NODES)
-print("TRIS", sum(tris(o) for o in objs), "MESHES", len(objs))
-heavy = {}
-for o in objs:
-    heavy[o.name] = tris(o)
-print(sorted(heavy.items(), key=lambda k: -k[1])[:14])
-
+if args.samples:
+    bake(args.samples)
+    say("occlusion")
+for k, (v, t, n, c) in sorted(M.items(), key=lambda q: -len(q[1][1])):
+    print(f"{k[0]:7s} {k[1]:7s} {len(v):7d} v {len(t):7d} t")
+print("TRIANGLES", sum(len(m[1]) for m in M.values()), "for one half")
 if args.out:
-    inner = [o for o in objs if o.parent.name in ("frame", "bus", "core", "data", "gima", "gimb", "gimc")]
-    outer = [o for o in objs if o not in inner]
-    bake_ao(outer, inner)
-    bake_ao(inner, outer, 0.5)
-    export(os.path.join(args.out, "ship.glb"))
-
-if args.shots:
-    use_gpu(args.samples)
-    w = bpy.data.worlds.new("w")
-    bpy.context.scene.world = w
-    w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (0.006, 0.008, 0.02, 1)
-    softbox("key", (6, 9, 9), (0, 0, 0), (5, 9), (0.86, 0.93, 1.0), 2600)
-    softbox("rimA", (-10, -4, 3), (0, 0, 0), (3, 10), (0.0, 0.72, 1.0), 3200)
-    softbox("rimB", (9, -7, -2), (0, 0, 0), (3, 10), (1.0, 0.06, 0.6), 3600)
-    softbox("under", (0, 3, -9), (0, 0, 0), (9, 9), (0.3, 0.16, 1.0), 900)
-    views = args.views.split(",")
-    if "hero" in views:
-        camera((-7.6, 12.4, 3.6), (0.1, 0.1, -0.1), 62, 0)
-        render(os.path.join(args.shots, "ship-hero.jpg"), 1400, 860, 0.2)
-    if "side" in views:
-        camera((9.5, 8.0, 1.2), (0.0, 1.2, 0.0), 78, 0)
-        render(os.path.join(args.shots, "ship-side.jpg"), 1400, 800, 0.2)
-    if "top" in views:
-        camera((0, -0.4, 21), (0, -0.4, 0), 60, 0)
-        render(os.path.join(args.shots, "ship-top.jpg"), 1100, 1200, 0.2)
-    if "rear" in views:
-        camera((4.6, -13.5, 4.4), (0, -0.6, 0), 62, 0)
-        render(os.path.join(args.shots, "ship-rear.jpg"), 1400, 860, 0.2)
-    if "open" in views or "inside" in views:
-        for n, d in {"nose": (0, 1.9, 0), "tail": (0, -1.9, 0), "top": (0, 0, 1.7), "bottom": (0, 0, -1.6), "left": (-2.0, 0, 0), "right": (2.0, 0, 0), "bus": (0, 0.75, 0), "data": (0, -0.75, 0)}.items():
-            NODES[n].location = NODES[n].location + Vector(d)
-        camera((13.5, 9.5, 7.6), (0, 0, 0), 58, 0)
-        if "open" in views:
-            render(os.path.join(args.shots, "ship-open.jpg"), 1500, 900, 0.2)
-        if "inside" in views:
-            NODES["gimb"].rotation_euler = (1.1, 0, 0.5)
-            NODES["gimc"].rotation_euler = (0.3, 0, 1.3)
-            camera((4.6, 1.2, 1.7), (0, 1.0, 0), 42, 0)
-            render(os.path.join(args.shots, "ship-inside.jpg"), 1500, 900, 0.4)
-            camera((3.2, -1.2, 1.6), (0, 4.6, 0), 42, 0)
-            render(os.path.join(args.shots, "ship-caps.jpg"), 1200, 800, 0.4)
+    write_glb(args.out, M, NODES)
+say("written")
