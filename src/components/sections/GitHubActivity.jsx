@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Github } from "lucide-react";
 import { fetchActivity, relativeTime, ACTIVITY_DAYS } from "../../utils/github.js";
+import { opened } from "../../utils/calm.js";
 import { useLang } from "../../i18n/index.jsx";
 
 // Answers the one question a recruiter has about a developer that a CV cannot:
@@ -18,7 +19,8 @@ export function GitHubActivity() {
 
   useEffect(() => {
     let alive = true;
-    fetchActivity()
+    opened
+      .then(fetchActivity)
       .then((d) => {
         if (!alive) return;
         setData(d);

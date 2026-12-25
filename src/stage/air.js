@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ball } from "./ball.js";
 
 // Air, worked out the way it works: light that has come a long way through it
 // has lost its blue, light that is thrown sideways by it is what was lost.
@@ -61,7 +62,7 @@ export const airUniforms = ({ height = 0.0032, blue = [0.055, 0.125, 0.30], ozon
 export function rim(radius, uniforms, { steps = 12, segments = 160 } = {}) {
   const top = 1 + 7 * uniforms.aH.value;
   const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(radius * top * 1.0006, segments, segments >> 1),
+    ball(radius * top * 1.0006, segments, segments >> 1),
     new THREE.ShaderMaterial({
       uniforms,
       side: THREE.BackSide,

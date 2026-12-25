@@ -3,6 +3,9 @@ import { AIR, airUniforms, rim } from "./air.js";
 import { ONE } from "./bake.js";
 import { clamp } from "./timeline.js";
 import { picture } from "./picture.js";
+import { ball } from "./ball.js";
+import { blur, frame, pour } from "./pour.js";
+import { HOME, skyFile } from "./files.js";
 
 // The world the trip starts from.
 //
@@ -16,8 +19,9 @@ const TURN = 0;
 const STORMS = [[-0.10, 0.12], [0.34, 0.05], [0.10, -0.42], [-0.46, 0.34]];
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const FILES = ["cloud", "lamps", "land"];
-export const homePictures = (small) => Promise.all(FILES.map((n) => picture(`/sky/home-${n}${small ? "-s" : ""}.webp`)));
+// Half the size to begin with, whatever the screen: a third of the bytes, and
+// nobody has looked closely yet.
+export const homePictures = () => Promise.all(HOME.map((n) => picture(skyFile(`home-${n}-s`))));
 
 const PATCH = /* glsl */ `
   uniform mat3 uPatch;
@@ -56,7 +60,7 @@ export function createHomeWorld(renderer, grain, { small }) {
   };
 
   const ground = new THREE.Mesh(
-    new THREE.SphereGeometry(R, small ? 160 : 256, small ? 80 : 128),
+    ball(R, small ? 160 : 256, small ? 80 : 128),
     new THREE.ShaderMaterial({
       uniforms: u,
       defines: small ? { LITE: 1 } : {},
@@ -205,19 +209,41 @@ export function createHomeWorld(renderer, grain, { small }) {
     return { next: 2 + i * 1.7, beats: [], at: 0 };
   });
 
+  const worn = ["tCloud", "tLamps", "tLand"]; // in the order of HOME
+  const sharp = Math.min(small ? 8 : 16, renderer.capabilities.getMaxAnisotropy());
+
   return {
     group,
     radius: R,
-    dress([cloud, lamps, land]) {
-      for (const [name, t] of [["tCloud", cloud], ["tLamps", lamps], ["tLand", land]]) {
+    dress(pictures) {
+      pictures.forEach((t, i) => {
         t.format = THREE.RedFormat;
         t.generateMipmaps = true;
         t.minFilter = THREE.LinearMipmapLinearFilter;
-        t.anisotropy = Math.min(small ? 8 : 16, renderer.capabilities.getMaxAnisotropy());
+        t.anisotropy = sharp;
         t.needsUpdate = true;
-        u[name].value = t;
+        u[worn[i]].value = t;
         renderer.initTexture(t);
+      });
+    },
+    // The same three at twice the size, for a large screen. They take the place of
+    // the first ones without anybody seeing it, and then come into focus.
+    async sharpen(breathe, over) {
+      const coming = HOME.map((n) => pour(skyFile(`home-${n}`), { round: false }));
+      const next = [];
+      for (const poured of coming) next.push(await poured(renderer, { anisotropy: sharp, breathe, over }).catch(() => null));
+      if (over() || next.includes(null)) return next.forEach((t) => t && t.dispose());
+      next.forEach((t, i) => {
+        blur(renderer, t, 1);
+        u[worn[i]].value.dispose();
+        u[worn[i]].value = t;
+      });
+      for (let k = 23; k >= 0 && !over(); k--) {
+        await frame();
+        await frame();
+        next.forEach((t) => blur(renderer, t, k / 24));
       }
+      return undefined;
     },
     update(time, sun, wake, eye) {
       // it turns, and never far enough to show where the pictures end
@@ -256,7 +282,7 @@ export function createHomeWorld(renderer, grain, { small }) {
       });
     },
     dispose() {
-      ["tCloud", "tLamps", "tLand"].forEach((n) => u[n].value.dispose());
+      worn.forEach((n) => u[n].value.dispose());
       ground.geometry.dispose();
       ground.material.dispose();
       air.geometry.dispose();

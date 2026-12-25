@@ -165,23 +165,21 @@ export function createFleet({ grain, clock }, parts, count, show) {
 
 // --- what is on the display --------------------------------------------------
 
-// A rosette of the kind that is printed on anything worth forging.
-function rosette(ctx, x, y, r, colour, alpha, lines = 7) {
+// One line of a rosette of the kind that is printed on anything worth forging.
+function rosette(ctx, x, y, r, colour, alpha, lines, n) {
   ctx.save();
   ctx.translate(x, y);
   ctx.strokeStyle = colour;
   ctx.globalAlpha = alpha;
   ctx.lineWidth = r * 0.012;
-  for (let k = 0; k < lines; k++) {
-    ctx.beginPath();
-    for (let i = 0; i <= 360; i++) {
-      const a = (i / 180) * Math.PI;
-      const q = r * (0.72 + 0.20 * Math.sin(a * 12 + (k / lines) * Math.PI * 2) + 0.08 * Math.sin(a * 36 - k));
-      if (i) ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q);
-      else ctx.moveTo(Math.cos(a) * q, Math.sin(a) * q);
-    }
-    ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const a = (i / 180) * Math.PI;
+    const q = r * (0.72 + 0.20 * Math.sin(a * 12 + (n / lines) * Math.PI * 2) + 0.08 * Math.sin(a * 36 - n));
+    if (i) ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+    else ctx.moveTo(Math.cos(a) * q, Math.sin(a) * q);
   }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -193,22 +191,28 @@ function spaced(ctx, text, x, y, gap) {
   } else ctx.fillText(text, x, y);
 }
 
-// One certificate. The name of the course is what has to be read from a ship
-// that is flying past, so it gets the room; the rest is there for whoever stops.
-export function certificate(ctx, W, H, { name, number, index, total, word, holder, accent, other }, { wrap, MONO, DISPLAY }) {
+// What they are all printed on. The guilloche is most of the work, and there are
+// only as many kinds of paper as there are pairs of colours. Gives back what
+// there is to do for one, in the order in which it has to be done.
+export function paper(W, H, accent, other) {
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
   const k = W / 1024;
-  const pad = 54 * k;
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#101a44");
-  bg.addColorStop(0.55, "#0a0f2b");
-  bg.addColorStop(1, "#0a0820");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
+  const ground = () => {
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#101a44");
+    bg.addColorStop(0.55, "#0a0f2b");
+    bg.addColorStop(1, "#0a0820");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+  };
   // paper with something printed in it
-  ctx.save();
-  rosette(ctx, W * 0.86, H * 0.40, H * 0.86, accent, 0.055, 10);
-  rosette(ctx, W * 0.86, H * 0.40, H * 0.52, other, 0.075, 8);
-  ctx.restore();
+  const print = [
+    ...Array.from({ length: 10 }, (_, n) => () => rosette(ctx, W * 0.86, H * 0.40, H * 0.86, accent, 0.055, 10, n)),
+    ...Array.from({ length: 8 }, (_, n) => () => rosette(ctx, W * 0.86, H * 0.40, H * 0.52, other, 0.075, 8, n)),
+  ];
   // the border: a line, a finer one inside it, and the corners cut
   const frame = (d, c, w, cut) => {
     ctx.beginPath();
@@ -225,14 +229,24 @@ export function certificate(ctx, W, H, { name, number, index, total, word, holde
     ctx.lineWidth = w;
     ctx.stroke();
   };
-  const edge = ctx.createLinearGradient(0, 0, W, H);
-  edge.addColorStop(0, accent);
-  edge.addColorStop(1, other);
-  ctx.globalAlpha = 0.95;
-  frame(16 * k, edge, 3 * k, 22 * k);
-  ctx.globalAlpha = 0.35;
-  frame(25 * k, edge, 1.5 * k, 20 * k);
-  ctx.globalAlpha = 1;
+  const border = () => {
+    const edge = ctx.createLinearGradient(0, 0, W, H);
+    edge.addColorStop(0, accent);
+    edge.addColorStop(1, other);
+    ctx.globalAlpha = 0.95;
+    frame(16 * k, edge, 3 * k, 22 * k);
+    ctx.globalAlpha = 0.35;
+    frame(25 * k, edge, 1.5 * k, 20 * k);
+  };
+  return { canvas, steps: [ground, ...print, border] };
+}
+
+// One certificate. The name of the course is what has to be read from a ship
+// that is flying past, so it gets the room; the rest is there for whoever stops.
+export function certificate(ctx, W, H, sheet, { name, number, index, total, word, holder, accent, other }, { wrap, MONO, DISPLAY }) {
+  const k = W / 1024;
+  const pad = 54 * k;
+  ctx.drawImage(sheet, 0, 0);
 
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";

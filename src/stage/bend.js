@@ -29,10 +29,11 @@ function halves(n) {
   return { put: (i, v) => ((bits[i] = THREE.DataUtils.toHalfFloat(v)), THREE.DataUtils.fromHalfFloat(bits[i])), bits };
 }
 
-export function bend(size = 512) {
+export async function bend(breath, size = 512) {
   const { put, bits } = halves(size * size * 4);
   const h = REACH / size;
   for (let i = 0; i < size; i++) {
+    if (i % 8 === 0) await breath();
     const x = ((i + 0.5) / size) * 2 - 1;
     const b = x > 0 ? EDGE + (Math.exp(x * OUTER) - 1) / K : EDGE - (Math.exp(-x * INNER) - 1) / K;
     let u = 0;

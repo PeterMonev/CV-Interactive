@@ -6,7 +6,7 @@ import * as THREE from "three";
 // cut out of the hull's own triangles, so it bends where the hull bends, breaks
 // where a panel ends, and lies under the same lacquer.
 //
-// The sheet it is all printed from is /models/marks.webp, a map of distances to
+// The sheet it is all printed from is assets/models/marks.webp, a map of distances to
 // the nearest edge of a letter, made by tools/bake/marks.js.
 const SHEET = 1024;
 const CELLS = {
@@ -95,8 +95,24 @@ function cut(from, n, k, edge, sign, to) {
 
 const vec = (a) => new THREE.Vector3(...a);
 
+// The triangles of a piece by how far along the ship they are, so that a mark
+// has to look only at those round it.
+const SLICE = 0.5;
+function sliced(g) {
+  const P = g.attributes.position.array;
+  const I = g.index.array;
+  const out = new Map();
+  for (let i = 0; i < I.length; i += 3) {
+    const k = Math.floor(P[I[i] * 3 + 2] / SLICE);
+    const list = out.get(k);
+    if (list) list.push(i);
+    else out.set(k, [i]);
+  }
+  return out;
+}
+
 // nodes: the parts by name. Gives back one mesh for every part that has something on it.
-export function letter(nodes, material) {
+export async function letter(nodes, material, breath) {
   const sides = [];
   for (const m of MARKS) {
     sides.push(m);
@@ -114,27 +130,33 @@ export function letter(nodes, material) {
     const node = nodes[name];
     if (!node) continue;
     const skins = node.children.filter((c) => c.isMesh && SKIN.test(c.name));
+    await breath();
+    const slices = skins.map((s) => sliced(s.geometry));
     const pos = [], nor = [], mask = [], at = [], uv = [], ink = [];
     for (const m of marks) {
+      await breath();
       const out = vec(m.out).normalize();
       const along = vec(m.along).normalize();
       const up = out.clone().cross(along).normalize();
       const right = up.clone().cross(out);
       const c = vec(m.at).sub(node.position);
       const [w, h] = m.size;
-      const reach = Math.hypot(w, h) * 0.5 + 0.3;
+      const reach = Math.hypot(w, h) * 0.5 + 1.2;
+      const first = Math.floor((c.z - reach) / SLICE), last = Math.floor((c.z + reach) / SLICE);
       const cell = CELLS[m.cell];
       let A = new Float64Array(12 * N), B = new Float64Array(12 * N);
-      for (const skin of skins) {
+      for (const [s, skin] of skins.entries()) {
         const g = skin.geometry;
         const P = g.attributes.position.array;
         const Q = g.attributes.normal.array;
         const C = g.attributes.color;
         const I = g.index.array;
-        for (let i = 0; i < I.length; i += 3) {
+        const near = [];
+        for (let k = first; k <= last; k++) if (slices[s].has(k)) near.push(...slices[s].get(k));
+        for (const i of near) {
           const a = I[i] * 3, b = I[i + 1] * 3, d = I[i + 2] * 3;
           const mx = P[a] - c.x, my = P[a + 1] - c.y, mz = P[a + 2] - c.z;
-          if (mx * mx + my * my + mz * mz > (reach + 0.9) * (reach + 0.9)) continue;
+          if (mx * mx + my * my + mz * mz > reach * reach) continue;
           if ((Q[a] + Q[b] + Q[d]) * out.x + (Q[a + 1] + Q[b + 1] + Q[d + 1]) * out.y + (Q[a + 2] + Q[b + 2] + Q[d + 2]) * out.z < 0.9) continue;
           let far = false;
           for (let k = 0; k < 3; k++) {

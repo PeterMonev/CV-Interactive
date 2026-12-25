@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { SCREENS, SCREEN_AHEAD, screenStop } from "../route.js";
-import { onStageCopy } from "../copy.js";
+import { getStageCopy } from "../copy.js";
 import { ramp, clamp } from "../timeline.js";
-import { picture } from "../picture.js";
-import { sign, fit, DISPLAY } from "../props.js";
+import { pour } from "../pour.js";
+import { sign, fit, lettering, DISPLAY } from "../props.js";
 
 // Projects, beamed. Every screen is a few thousand tiles of a real screenshot:
 // they fly in from behind the camera, lock into a picture, and come apart again
@@ -82,7 +82,7 @@ const FRAG = /* glsl */ `
 
 const TONES = [0xff3ec9, 0x00d9ff, 0x8b5cf6, 0x5eead4, 0xff3ec9];
 
-export function createScreens(stage, props) {
+export async function createScreens(stage, props, breath) {
   const { clock, small } = stage;
   const group = new THREE.Group();
   const gx = small ? 48 : 80;
@@ -101,9 +101,10 @@ export function createScreens(stage, props) {
 
   const blank = new THREE.DataTexture(new Uint8Array([8, 12, 28, 255]), 1, 1);
   blank.needsUpdate = true;
-  let shots = [];
 
-  const screens = Array.from({ length: SCREENS }, (_, i) => {
+  const screens = [];
+  for (let i = 0; i < SCREENS; i++) {
+    await breath();
     const g = new THREE.Group();
     const tone = new THREE.Color(TONES[i]);
     const mat = new THREE.ShaderMaterial({
@@ -141,28 +142,27 @@ export function createScreens(stage, props) {
     beam.renderOrder = 61;
     g.add(beam, mesh, rig);
     group.add(g);
-    return { g, mat, rig, on, shows: [frame.userData.show, hang.userData.show], plate, name, beam, tex: [], index: 0, mix: 0, hold: 0 };
-  });
+    screens.push({ g, mat, rig, on, shows: [frame.userData.show, hang.userData.show], plate, name, beam, tex: [], index: 0, mix: 0, hold: 0 });
+  }
 
-  const offCopy = onStageCopy((copy) => {
-    if (copy.shots) shots = copy.shots;
-    if (copy.works)
-      screens.forEach(({ plate }, i) => {
-        const { canvas, texture } = plate;
-        const c = canvas.getContext("2d");
-        const [w, h] = [canvas.width, canvas.height];
-        c.clearRect(0, 0, w, h);
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillStyle = "#eef3ff";
-        c.letterSpacing = `${h * 0.012}px`;
-        fit(c, copy.works[i], w * 0.88, h * 0.56, 600, DISPLAY);
-        c.fillText(copy.works[i], w / 2, h * 0.47);
-        c.fillStyle = `#${new THREE.Color(TONES[i]).getHexString()}`;
-        c.fillRect(w * 0.42, h * 0.87, w * 0.16, h * 0.03);
-        texture.needsUpdate = true;
-      });
-  });
+  const words = lettering(breath, ({ works = [] }) =>
+    screens.map(({ plate: { canvas, texture } }, i) => () => {
+      if (!works[i]) return;
+      const c = canvas.getContext("2d");
+      const [w, h] = [canvas.width, canvas.height];
+      c.clearRect(0, 0, w, h);
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = "#eef3ff";
+      c.letterSpacing = `${h * 0.012}px`;
+      fit(c, works[i], w * 0.88, h * 0.56, 600, DISPLAY);
+      c.fillText(works[i], w / 2, h * 0.47);
+      c.fillStyle = `#${new THREE.Color(TONES[i]).getHexString()}`;
+      c.fillRect(w * 0.42, h * 0.87, w * 0.16, h * 0.03);
+      texture.needsUpdate = true;
+    })
+  );
+  await words.done;
 
   function cover(texture, out) {
     const im = texture.image;
@@ -183,23 +183,16 @@ export function createScreens(stage, props) {
     screens,
     // First the front page of every project, then the others, one at a time.
     async fetch(renderer, breathe, over) {
+      const { shots = [] } = getStageCopy();
       const most = Math.max(0, ...shots.map((list) => list.length));
       for (let n = 0; n < most; n++) {
         for (let i = 0; i < SCREENS; i++) {
           if (over()) return;
           const url = shots[i] && shots[i][n];
           if (!url) continue;
-          try {
-            const t = await picture(url, THREE.SRGBColorSpace);
-            t.anisotropy = 8;
-            await breathe(); // it was a moment ago that nobody was moving
-            if (over()) return t.dispose();
-            renderer.initTexture(t);
-            hang(screens[i], n, t);
-          } catch (err) {
-            // one page fewer to leaf through
-          }
-          await breathe();
+          // without it there is one page fewer to leaf through
+          const t = await pour(url, { colour: true, round: false })(renderer, { anisotropy: 8, breathe, over }).catch(() => null);
+          if (t) hang(screens[i], n, t);
         }
       }
       return undefined;
@@ -280,7 +273,7 @@ export function createScreens(stage, props) {
       });
     },
     dispose() {
-      offCopy();
+      words.off();
       geo.dispose();
       quad.dispose();
       blank.dispose();

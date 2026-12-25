@@ -12,8 +12,13 @@ import { createScript } from "./script.js";
 import { dress } from "./props.js";
 import { bakeStone } from "./stone.js";
 import { picture } from "./picture.js";
-import { stageTick } from "./copy.js";
-import { at, cross, stop, through, LAST_JOB, WORLDS, SCREENS } from "./route.js";
+import { skyFile, modelFile } from "./files.js";
+import { CONTEXT, isCoarse, isSmall, takeContext } from "./mode.js";
+import { stageTick, stageWords } from "./copy.js";
+import { at, LAST_JOB } from "./route.js";
+import { compiled, createRehearsal, settle, sleep } from "./driver.js";
+import { createPace } from "./pace.js";
+import { ball } from "./ball.js";
 import { step as glide } from "../utils/glide.js";
 import { savedPaint } from "../data/paints.js";
 import { createGrip } from "./grip.js";
@@ -30,22 +35,28 @@ import { createHole } from "./acts/hole.js";
 // idea of what colour cyan was. A browser allows sixteen and takes them back
 // without asking; this asks for one.
 
-// What has to be done before the light goes on, each by how long it takes.
-const PLAN = { gas: 6, home: 10, ship: 20, file: 8, acts: 34, warm: 22 };
-const ALL = Object.values(PLAN).reduce((a, b) => a + b);
-// How long somebody will look at a number counting up, from the first byte.
-const PATIENCE = 7000;
+// Where every part of the trip begins and ends, a little earlier than it can be
+// seen: this is the order in which they are built, and what a leap waits for.
+const PARTS = {
+  ship: [-1, 99],
+  flight: [at("layers", 0.86), at("education")],
+  station: [at(LAST_JOB) - 0.28, at("certificates", 0.12)],
+  orbit: [at("education", 0.35), at("skills", 0.02)],
+  worlds: [at("certificates", 0.1), at("projects", 0.12)],
+  screens: [at("projects", 0.8), at("contact", 0.1)],
+  hole: [at("hologram", 0.93), 99],
+};
+const MAKERS = { flight: createFlight, station: createStation, orbit: createOrbit, worlds: createWorlds, screens: createScreens, hole: createHole };
+// How long whoever comes back to the middle of the page waits for the middle of
+// the trip. The beginning of it is there at once.
+const PATIENCE = 2600;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export function createStage(container, { onReady, onLost, onBroken } = {}) {
+  const coarse = isCoarse();
+  const small = isSmall();
 
-export function createStage(container, { onProgress, onReady, onLost, onBroken } = {}) {
-  const born = performance.now();
-  const coarse = window.matchMedia("(pointer: coarse)").matches;
-  const small = coarse || window.innerWidth < 760;
-
-  const renderer = new THREE.WebGLRenderer({
-    antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance",
-  });
+  const known = takeContext();
+  const renderer = new THREE.WebGLRenderer(known ? { ...CONTEXT, alpha: false, canvas: known.canvas, context: known } : { ...CONTEXT, alpha: false });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the grade does its own encoding
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.autoClear = false;
@@ -74,7 +85,11 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   const key = new THREE.DirectionalLight(0xffffff, 3);
   const rimA = new THREE.DirectionalLight(0x00c8ff, 2);
   const rimB = new THREE.DirectionalLight(0xff2fa8, 2);
-  dolly.add(key, key.target, rimA, rimA.target, rimB, rimB.target);
+  // The one inside the ship. It is out most of the time and it never leaves the
+  // scene: with one light more or less, every program there is has to be built
+  // again.
+  const ember = new THREE.PointLight(0xff3aa8, 0, 0, 1.7);
+  dolly.add(key, key.target, rimA, rimA.target, rimB, rimB.target, ember);
   if (!small) {
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -92,7 +107,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   // advert is lit with.
   const pmrem = new THREE.PMREMGenerator(renderer);
   let envTarget = null;
-  function buildEnvironment(gas) {
+  async function buildEnvironment(gas) {
     const s = new THREE.Scene();
     const box = (hex, gain, w, h, pos) => {
       const c = new THREE.Color(hex).multiplyScalar(gain);
@@ -102,7 +117,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
       s.add(m);
     };
     const back = new THREE.Mesh(
-      new THREE.SphereGeometry(60, 48, 24),
+      ball(60, 48, 24),
       gas
         ? new THREE.ShaderMaterial({
             side: THREE.BackSide,
@@ -120,6 +135,16 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     box(0xff2aa4, 7, 5, 30, [27, 1, 7]);
     box(0x6a35ff, 3.2, 34, 18, [0, -27, 0]);
     box(0xffffff, 4, 12, 2.4, [0, 6, 28]);
+    // Three.js would build the programs for this while everybody waits. The one
+    // that does the blurring is made with the first target; that target is not used.
+    pmrem._setSize(256);
+    pmrem._allocateTargets().dispose();
+    const all = new THREE.Group();
+    all.add(...s.children, new THREE.Mesh(pmrem._lodPlanes[0], pmrem._blurMaterial), new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ side: THREE.BackSide })));
+    await compiled(renderer, all, new THREE.Camera());
+    s.add(...all.children.slice(0, -2));
+    await breath();
+    if (dead) return;
     const next = pmrem.fromScene(s, 0.018, 0.1, 100);
     s.traverse((o) => {
       if (o.isMesh) {
@@ -138,218 +163,199 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
 
   const stage = {
     renderer, scene, dolly, camera, clock, grain, post, sky, world, small, coarse, wisps: wispTarget.texture,
-    lights: { key, rimA, rimB }, ship: null,
-    pointer: { x: 0, y: 0, sx: 0, sy: 0 }, grip: createGrip(), intro: 0, leap: 0, leapWay: 1, hover: -1, cert: -1, width: 1, height: 1, px: 1,
+    lights: { key, rimA, rimB, ember }, ship: null,
+    pointer: { x: 0, y: 0, sx: 0, sy: 0 }, grip: createGrip(), intro: 0, arrive: 0, leap: 0, leapWay: 1, hover: -1, cert: -1, width: 1, height: 1, px: 1,
   };
 
-  const done = {};
-  function did(name, share = 1) {
-    done[name] = share;
-    performance.mark(`stage:${name} ${share.toFixed(2)}`);
-    if (onProgress) onProgress(Object.keys(done).reduce((n, k) => n + PLAN[k] * done[k], 0) / ALL);
-  }
-
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
   let dead = false;
-
-  function texturesOf(act) {
-    const found = new Set();
-    const take = (v) => v && v.isTexture && !v.isRenderTargetTexture && v.image && found.add(v);
-    act.traverse((o) => {
-      if (!o.material) return;
-      for (const m of [].concat(o.material)) {
-        Object.values(m).forEach(take);
-        if (m.uniforms) Object.values(m.uniforms).forEach((u) => take(u.value));
-      }
-    });
-    return found;
-  }
-
-  // Programs are built by the driver while the page goes on; nothing is drawn
-  // with one that is not finished.
-  const build = (what) => renderer.compileAsync(what, camera, scene).catch(() => {});
-
-  const belt = createGas(renderer, { small });
-  const beltReady = Promise.all([belt.first(), picture("/sky/gas-veil.webp").then((t) => (dead ? t.dispose() : sky.setVeil(t)))]);
-  const gasReady = picture("/sky/gas.webp")
-    .catch(() => null)
-    .then((t) => {
-      if (dead) return t && t.dispose();
-      if (t) {
-        t.wrapS = THREE.RepeatWrapping;
-        t.generateMipmaps = false;
-        t.minFilter = THREE.LinearFilter;
-        sky.setGas(t);
-      }
-      buildEnvironment(t);
-      did("gas");
-    });
-  const shipReady = Promise.all([loader.loadAsync("/models/ship.glb"), picture("/models/marks.webp").catch(() => null), gasReady]).then(async ([gltf, marks]) => {
-    if (dead) return;
-    if (marks) marks.anisotropy = 8;
-    const ship = createShip(gltf, grain, clock, { small, marks });
-    ship.paint.set(savedPaint());
-    await build(ship.root);
-    if (dead) return ship.dispose();
-    stage.ship = ship;
-    dolly.add(ship.root);
-    did("ship");
-  });
-  const worldReady = homePictures(small).then((maps) => (dead ? maps.forEach((t) => t.dispose()) : world.dress(maps)));
-  const homeReady = Promise.allSettled([baked(), post.build(), build(sky.group), build(world.group), worldReady, beltReady]).then(() => did("home"));
-  const opening = Promise.allSettled([homeReady, shipReady]);
-
-  // The rest of the trip is put together behind the opening screen as well: a
-  // place that is still being built when somebody flies into it is a freeze, and
-  // a freeze under a moving finger is a fault. But patience has an end. What is
-  // not ready by then goes on being built, only never while anything moves.
   let live = false;
   let moved = 0;
-  const turn = async (need = 99) => {
-    while (!dead && live) {
-      const s = timeline.state;
-      const resting = stage.intro >= 1 && !s.away && Math.abs(s.velocity) < 0.003 && performance.now() - moved > 350;
-      if (resting || s.target > need - 1.4) return;
-      await sleep(90);
-    }
-  };
-  // Asking the driver anything while it still has work queued stops this thread
-  // until the work is done. So: wait, without asking.
-  const settle = async (every = 12) => {
-    const gl = renderer.getContext();
-    const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    do await sleep(every);
-    while (mark && !dead && !gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED);
-    if (mark) gl.deleteSync(mark);
-  };
-  // One frame from somewhere along the way, drawn where nobody can see it.
-  function glimpse(t) {
-    const was = stage.intro;
-    stage.intro = 1;
-    script.reset();
-    script(t, 0, 1e-4, clock.value);
-    post.expose(scene, camera);
-    stage.intro = was;
-    script.reset();
-  }
+  const over = () => dead;
 
-  const makers = {
-    flight: [at("layers", 0.86), () => createFlight(stage, stage.props), [at("job0", 0.1), through(0) - 0.1, through(0) - 0.02]],
-    station: [at(LAST_JOB) - 0.28, () => createStation(stage.props), [cross("education", 0.2), cross("education", 0.45)]],
-    orbit: [at("education", 0.35), () => createOrbit(stage, stage.props), [at("certificates", 0.1), at("certificates", 0.9)]],
-    worlds: [at("certificates", 0.1), () => createWorlds(stage), Array.from({ length: WORLDS }, (_, k) => at("skills", stop(k, WORLDS)))],
-    screens: [at("projects", 0.8), () => createScreens(stage, stage.props), [at("hologram", stop(0, SCREENS)), at("hologram", stop(1, SCREENS) + 0.07)]],
-    hole: [at("hologram", 0.93), () => createHole(stage), [at("contact", 0.5)]],
-  };
-
-  // asked for with the rest, but the ship goes first down a narrow line
-  const fetched = fetch("/models/world.glb", { priority: "low" }).then((r) => {
-    if (!r.ok) throw new Error("world.glb " + r.status);
-    return r.arrayBuffer();
+  // --- time --------------------------------------------------------------
+  // How far away something still is from where the visitor is going: less than
+  // nothing for what they are in the middle of.
+  const hurry = () => stage.leap > 0.95; // there is nothing to see but light
+  const pace = createPace({
+    hurry,
+    soon([from, to]) {
+      const t = timeline.state.target;
+      return t < from ? from - t : t > to ? 50 + t - to : from - 100;
+    },
+    calm: () => stage.intro > 0.3 && (!stage.ship || stage.arrive > 0.8) && !timeline.state.away && Math.abs(timeline.state.velocity) < 0.003 && performance.now() - moved > 250,
   });
-  const complete = Promise.all([fetched, opening]).then(async ([file]) => {
+  // somebody who is always asking for the same thing
+  const askFor = (part) => (large) => pace.ask(part, large);
+  const breath = askFor(PARTS.ship);
+  // A model comes tightly packed, in some sixty pieces.
+  const unpack = (file, ask) =>
+    new GLTFLoader()
+      .setMeshoptDecoder({
+        supported: MeshoptDecoder.supported,
+        async decodeGltfBufferAsync(count, size, source, mode, filter) {
+          await MeshoptDecoder.ready;
+          await ask();
+          const out = new Uint8Array(count * size);
+          MeshoptDecoder.decodeGltfBuffer(out, count, size, source, mode, filter);
+          return out;
+        },
+      })
+      .parseAsync(file, "");
+  const rehearsal = createRehearsal(renderer, scene, camera, [key, rimA, rimB, ember], hurry);
+
+  // --- the first screen --------------------------------------------------
+  // The sky and the planet are all it takes to open. Whatever else there is gets
+  // built afterwards, a few milliseconds at a time, by somebody who is flying.
+  const belt = createGas(renderer, { small });
+  const gas = picture(skyFile("gas"))
+    .catch(() => null)
+    .then((t) => {
+      if (dead || !t) return t && t.dispose();
+      t.wrapS = THREE.RepeatWrapping;
+      t.generateMipmaps = false;
+      t.minFilter = THREE.LinearFilter;
+      renderer.initTexture(t);
+      sky.setGas(t);
+      return t;
+    });
+  const opening = Promise.allSettled([
+    baked(),
+    post.build(),
+    compiled(renderer, sky.group, camera, scene),
+    compiled(renderer, world.group, camera, scene),
+    homePictures().then((maps) => (dead ? maps.forEach((t) => t.dispose()) : world.dress(maps))),
+    belt.first(),
+    picture(skyFile("gas-veil")).then((t) => (dead ? t.dispose() : sky.setVeil(t))),
+    gas,
+    stageWords,
+  ]);
+
+  // --- the rest of it ----------------------------------------------------
+  const get = (name) =>
+    fetch(modelFile(name)).then((r) => {
+      if (!r.ok) throw new Error(`${name} ${r.status}`);
+      return r.arrayBuffer();
+    });
+  const shipFile = get("ship.glb");
+  const parts = {};
+  const finished = new Set();
+  const finish = (name) => {
     if (dead) return;
-    const gltf = await loader.parseAsync(file, "");
+    finished.add(name);
+    performance.mark(`stage-${name}`);
+  };
+
+  // What there is to reflect decides which programs are needed, so nothing that
+  // shines may be made ready before this is.
+  const around = (async () => {
+    await opening;
+    await buildEnvironment(await gas);
+  })().catch(() => {});
+
+  parts.ship = (async () => {
+    const lettered = picture(modelFile("marks.webp")).catch(() => null);
+    const [file, marks] = await Promise.all([shipFile, lettered, around]);
     if (dead) return;
-    stage.props = dress(gltf, grain, clock, { small });
+    const gltf = await unpack(file, breath);
+    if (marks) marks.anisotropy = 8;
+    const ship = await createShip(gltf, grain, clock, { small, marks, breath });
+    ship.paint.set(savedPaint());
+    await rehearsal.prepare(ship.root, dolly, breath);
+    stage.ship = ship;
+    finish("ship");
+  })();
+
+  // Everything out there is made of the same few models.
+  const props = (async () => {
+    await shipFile.catch(() => {}); // down a narrow line the ship goes first
+    const file = await get("world.glb");
+    await opening;
+    const ask = askFor(PARTS.flight);
+    const gltf = await unpack(file, ask);
     stage.stone = bakeStone(renderer, small ? 512 : 1024);
-    await (document.fonts ? document.fonts.ready.catch(() => {}) : null);
-    did("file");
-    // All of them at once, so that the driver can build programs side by side.
-    const half = (stage.half = []);
-    for (const name in makers) {
-      if (dead) return;
-      const [need, make, looks] = makers[name];
-      await turn(need);
-      const act = make();
-      const root = act.group || act.mesh || act;
-      root.visible = false;
-      half.push({ name, act, root, need, looks, built: build(root) });
-      await sleep(0);
-    }
-    await baked();
-    // Each part is finished out of sight and only then hung in the scene. A part
-    // that is not ready when someone gets there is missing, not broken.
-    let n = 0;
-    for (const { name, act, root, need, looks, built } of half) {
-      await built;
-      for (const t of texturesOf(root)) {
-        await turn(need);
-        if (dead) return;
-        renderer.initTexture(t);
-        if (live) await settle();
-      }
-      await turn(need);
-      if (dead) return;
-      scene.add(root);
+    stage.props = await dress(gltf, grain, clock, { breath: ask });
+  })();
+  stage.half = [];
+  for (const name in MAKERS) {
+    const ask = askFor(PARTS[name]);
+    parts[name] = (async () => {
+      await props;
+      await ask();
+      const act = await MAKERS[name](stage, stage.props, ask);
+      stage.half.push(act);
+      await around;
+      await rehearsal.prepare(act.group || act.mesh, scene, ask);
+      act.since = clock.value;
       stage[name] = act;
-      script.relayout();
-      did("acts", ++n / half.length);
-      for (const t of looks) {
-        await turn(need);
-        if (dead) return;
-        glimpse(t);
-        await settle();
-      }
-      did("warm", (n / half.length) * 0.8);
-    }
-    for (const t of [at("home"), at("terminal", 0.4), at("layers", 0.25), at("layers", 0.4), at("layers", 0.6), at("layers", 0.8)]) {
-      if (live || dead) break;
-      glimpse(t);
-      await settle();
-    }
-    stage.complete = true;
-    performance.mark("stage-complete");
+      script.place(name);
+      finish(name);
+    })();
+  }
+  const complete = Promise.allSettled(Object.values(parts)).then((all) => {
+    // Without the second half of the models the first half still flies.
+    if (import.meta.env.DEV) all.forEach((r) => r.status === "rejected" && console.error(r.reason));
+    Object.keys(PARTS).forEach((name) => finished.add(name));
+    if (!dead) performance.mark("stage-complete");
   });
-  // Without the second half of the models the first half still flies.
-  complete.catch((err) => {
-    if (import.meta.env.DEV) console.error(err);
-    stage.complete = true;
+
+  // Only pictures from here on: they come while nobody moves.
+  opening.then(async () => {
+    await parts.ship.catch(() => {});
+    if (!small && !dead) world.sharpen(() => pace.ask([at("layers"), 99], true), over);
+    belt.rest(() => pace.ask([at("about"), 99], true));
   });
-  // the pages of the projects are only pictures: they can come while nobody moves
-  opening.then(() => belt.rest(turn));
   complete
     .then(async () => {
-      const over = () => dead;
-      if (!dead && stage.orbit) await stage.orbit.fetch(renderer, () => turn(at("education", 0.4)), over);
-      if (!dead && stage.worlds) await stage.worlds.fetch(renderer, () => turn(at("certificates", 0.4)), over);
-      if (!dead && stage.screens) await stage.screens.fetch(renderer, () => turn(at("projects", 0.8)), over);
+      for (const name of ["orbit", "worlds", "screens"]) if (!dead && stage[name]) await stage[name].fetch(renderer, () => pace.ask(PARTS[name], true), over);
     })
     .catch((err) => import.meta.env.DEV && console.error(err));
 
   // How long a frame takes here, asked while there is still nobody watching, so
   // that the first thing anybody sees is already the right size.
   async function gauge() {
-    glimpse(at("layers", 0.6));
-    await settle(4);
+    const { intro } = stage;
+    stage.intro = 1;
+    script.reset();
+    script(timeline.state.t, 0, 1e-4, clock.value);
+    stage.intro = intro;
+    script.reset();
+    post.uniforms.uFade.value = 0;
+    post.render(scene, camera);
+    await settle(renderer, 4);
     const from = performance.now();
     for (let i = 0; i < 4; i++) post.render(scene, camera);
-    await settle(1);
+    await settle(renderer, 1);
     const each = (performance.now() - from) / 4;
-    if (each > 11) setShare(Math.max(LEAST, Math.sqrt(11 / each)));
+    if (each > ENOUGH) setShare(Math.max(LEAST, Math.sqrt(ENOUGH / each)));
   }
 
   opening.then(async () => {
-    const left = Math.max(PATIENCE, born + 4000) - performance.now();
-    await Promise.race([complete.catch(() => {}), sleep(Math.max(0, left))]);
     if (dead) return;
-    post.uniforms.uFade.value = 0;
+    performance.mark("stage-home");
+    timeline.snap();
+    const t = timeline.state.t;
+    if (t > 0.9) {
+      const here = Object.keys(PARTS).filter((name) => PARTS[name][0] < t + 0.2 && PARTS[name][1] > t);
+      await Promise.race([Promise.allSettled(here.map((name) => parts[name])), sleep(PATIENCE)]);
+    }
+    if (dead) return;
     await gauge();
     if (dead) return;
     live = true;
-    quiet.wait = () => turn(at("job0"));
-    if (onProgress) onProgress(1);
+    pace.watch();
+    quiet.wait = () => pace.ask(PARTS.flight, true);
     script.reset();
     timeline.snap();
     last = performance.now();
+    helping = requestAnimationFrame(help);
     raf = requestAnimationFrame(frame);
     performance.mark("stage-open");
     if (onReady) onReady();
   });
 
-  const timeline = createTimeline();
+  const timeline = createTimeline({
+    there: (t) => Object.keys(PARTS).every((name) => finished.has(name) || t < Math.max(PARTS[name][0], name === "ship" ? at("layers") - 0.3 : 0) || t > PARTS[name][1]),
+  });
   timeline.state.coarse = coarse;
   const script = createScript(stage);
 
@@ -397,6 +403,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   // costs nothing to take. It comes back up only while everything is standing
   // still, and not to a size that has already been too much.
   const LEAST = 0.55;
+  const ENOUGH = 9; // milliseconds for the first screen, before there is a ship in it
   const recent = [];
   let share = 1;
   let most = 1;
@@ -409,7 +416,9 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     stage.px = post.setShare(k) / 900;
   }
   function govern(ms) {
-    if (ms > 250 || stage.intro < 0.05) return; // back from another tab, or only just here
+    // Back from another tab, or only just here; or the graphics card has been given
+    // something else to do, and it is not the drawing that takes so long.
+    if (ms > 250 || stage.intro < 0.05 || pace.since() < 80) return;
     recent.push(ms);
     if (recent.length < 30) return;
     recent.sort((a, b) => a - b);
@@ -443,13 +452,19 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
 
   // --- loop --------------------------------------------------------------
   let raf = 0;
+  let helping = 0;
   let last = performance.now();
   let started = false;
   let manual = null;
-  let pace = 0;
+  let speed = 0;
   let faults = 0;
 
+  // First in every frame: a little of whatever is still being built. By now the
+  // graphics card is done with the frame before, and has time for a question.
+  const help = () => void pace.serve(hurry() ? 12 : Math.min(5, Math.max(2.5, beat * 0.3)));
+
   function frame(now) {
+    helping = requestAnimationFrame(help);
     raf = requestAnimationFrame(frame);
     if (document.hidden) {
       last = now;
@@ -490,8 +505,14 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     }
     stage.leap = s.leap;
     stage.leapWay = s.way;
-    if (started) stage.intro = Math.min(1, stage.intro + dt / 3.4);
-    script(t, manual == null ? timeline.state.velocity : pace, dt, clock.value);
+    if (started) {
+      stage.intro = Math.min(1, stage.intro + dt / 3.4);
+      if (stage.ship) {
+        if (!stage.arrive) document.documentElement.classList.add("has-ship");
+        stage.arrive = Math.min(1, stage.arrive + dt / 3);
+      }
+    }
+    script(t, manual == null ? timeline.state.velocity : speed, dt, clock.value);
     post.uniforms.uTime.value = clock.value;
     post.render(scene, camera);
     stageTick(t, stage);
@@ -546,23 +567,27 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     stage,
     seek(t, v = 0) {
       manual = t;
-      pace = v;
+      speed = v;
     },
     // frames one at a time, for looking at them
     tick(dt) {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(helping);
       draw(dt);
     },
     running: () => live && !dead && manual == null,
     finishIntro() {
       started = true;
       stage.intro = 1;
+      stage.arrive = 0.999;
     },
     dispose() {
       dead = true;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(helping);
+      pace.dispose();
       quiet.wait = null;
-      document.documentElement.classList.remove("is-away");
+      document.documentElement.classList.remove("is-away", "has-ship");
       box.disconnect();
       window.removeEventListener("resize", resize);
       timeline.dispose();
@@ -570,7 +595,8 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
       canvas.removeEventListener("webglcontextlost", lost);
       script.dispose();
       if (stage.ship) stage.ship.dispose();
-      (stage.half || []).forEach(({ act }) => act.dispose && act.dispose());
+      stage.half.forEach((act) => act.dispose && act.dispose());
+      rehearsal.dispose();
       if (stage.props) stage.props.dispose();
       if (stage.stone) stage.stone.dispose();
       world.dispose();

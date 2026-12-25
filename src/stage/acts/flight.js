@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { rock } from "../stone.js";
-import { scatter, sign, fit, MONO, DISPLAY } from "../props.js";
+import { scatter, sign, fit, lettering, MONO, DISPLAY } from "../props.js";
 import { GATES } from "../route.js";
-import { onStageCopy } from "../copy.js";
 import { ramp, clamp } from "../timeline.js";
 
 // Work experience: a belt of rock, and a gate in it for every job.
@@ -48,7 +47,7 @@ const TONES = [[0x00d2ff, 0x7a3cff], [0xa06bff, 0xff2fb4], [0xff35b8, 0x00c8ff],
 const LAMPS = [0xff2fb4, 0x00d2ff, 0x9a5cff, 0xff2fb4];
 const LONG = GATES[0] - GATES[GATES.length - 1] + 260;
 
-export function createFlight(stage, props) {
+export async function createFlight(stage, props, breath) {
   const { grain, wisps, clock, small } = stage;
   const group = new THREE.Group();
 
@@ -73,6 +72,7 @@ export function createFlight(stage, props) {
     lateral(p, (i < giants ? 52 : 20) + Math.pow(Math.random(), 1.5) * 110 + s);
     return clear(p, s) ? s : 0;
   });
+  await breath();
   const fine = scatter(props.chips, stone, Math.round(LONG * (small ? 0.39 : 1.1)), (i, p) => {
     const s = 0.10 + Math.pow(Math.random(), 3) * 0.9;
     p.z = -390 - Math.random() * (LONG + 20);
@@ -92,7 +92,9 @@ export function createFlight(stage, props) {
     const row = 241;
     for (let i = 0; i < p.count; i++) uv.setXY(i, (-(i % row) / 240) * 3, i < row ? 0 : 1);
   }
-  const gates = GATES.map((z, i) => {
+  const gates = [];
+  for (const [i, z] of GATES.entries()) {
+    await breath();
     const g = new THREE.Group();
     // each has a light of its own, the colour of what is in the middle of it
     const tone = TONES[i % TONES.length];
@@ -130,44 +132,43 @@ export function createFlight(stage, props) {
     g.add(body, spin, film, plate);
     g.position.z = z;
     group.add(g);
-    return { g, body, spin, mat, board, plate, engraved, words };
-  });
-  const offCopy = onStageCopy((copy) => {
-    if (!copy.jobs) return;
-    gates.forEach((gate, i) => {
-      const job = copy.jobs[i];
-      if (!job) return;
-      const ctx = gate.board.canvas.getContext("2d");
-      ctx.clearRect(0, 0, 1024, 256);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillStyle = "#ffffff";
-      fit(ctx, job.title, 980, 112, 700, DISPLAY);
-      ctx.fillText(job.title, 512, 108);
-      ctx.fillStyle = "#7fe9ff";
-      fit(ctx, job.period.toUpperCase(), 980, 54, 500, MONO);
-      ctx.fillText(job.period.toUpperCase(), 512, 214);
-      gate.board.texture.needsUpdate = true;
-      {
-        const { canvas, texture } = gate.engraved;
-        const c = canvas.getContext("2d");
-        const line = [job.role, job.title, job.period].join("  ·  ").toUpperCase() + "  ·  ";
-        c.clearRect(0, 0, canvas.width, canvas.height);
-        c.fillStyle = "#ffffff";
-        c.textBaseline = "alphabetic";
-        // as large as the band is high, then spread so that it ends where it began
-        c.font = `500 ${canvas.height * 0.92}px ${MONO}`;
-        let times = Math.max(1, Math.round(canvas.width / c.measureText(line).width));
-        const room = canvas.width / times;
-        c.save();
-        c.scale(room / c.measureText(line).width, 1);
-        const each = c.measureText(line).width;
-        while (times--) c.fillText(line, each * times, canvas.height * 0.84);
-        c.restore();
-        texture.needsUpdate = true;
-      }
-    });
-  });
+    gates.push({ g, body, spin, mat, board, plate, engraved, words });
+  }
+
+  const overDoor = ({ board }, job) => {
+    const ctx = board.canvas.getContext("2d");
+    ctx.clearRect(0, 0, 1024, 256);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#ffffff";
+    fit(ctx, job.title, 980, 112, 700, DISPLAY);
+    ctx.fillText(job.title, 512, 108);
+    ctx.fillStyle = "#7fe9ff";
+    fit(ctx, job.period.toUpperCase(), 980, 54, 500, MONO);
+    ctx.fillText(job.period.toUpperCase(), 512, 214);
+    board.texture.needsUpdate = true;
+  };
+  const roundBezel = ({ engraved: { canvas, texture } }, job) => {
+    const c = canvas.getContext("2d");
+    const line = [job.role, job.title, job.period].join("  ·  ").toUpperCase() + "  ·  ";
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    c.fillStyle = "#ffffff";
+    c.textBaseline = "alphabetic";
+    // as large as the band is high, then spread so that it ends where it began
+    c.font = `500 ${canvas.height * 0.92}px ${MONO}`;
+    let times = Math.max(1, Math.round(canvas.width / c.measureText(line).width));
+    const room = canvas.width / times;
+    c.save();
+    c.scale(room / c.measureText(line).width, 1);
+    const each = c.measureText(line).width;
+    while (times--) c.fillText(line, each * times, canvas.height * 0.84);
+    c.restore();
+    texture.needsUpdate = true;
+  };
+  const words = lettering(breath, ({ jobs = [] }) =>
+    gates.flatMap((gate, i) => (jobs[i] ? [() => overDoor(gate, jobs[i]), () => roundBezel(gate, jobs[i])] : []))
+  );
+  await words.done;
 
   const tint = new THREE.Color(1, 1, 1);
   return {
@@ -205,7 +206,7 @@ export function createFlight(stage, props) {
       return flash;
     },
     dispose() {
-      offCopy();
+      words.off();
       big.userData.dispose();
       fine.userData.dispose();
       stone.dispose();

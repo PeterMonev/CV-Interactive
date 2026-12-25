@@ -91,39 +91,64 @@ const PLASMA_FRAG = /* glsl */ `
   }
 `;
 
+// the numbers behind an attribute: where they are, how far apart, and what one is worth
+const FULL = { Int8Array: 127, Uint8Array: 255, Int16Array: 32767, Uint16Array: 65535 };
+function raw(a) {
+  const array = a.isInterleavedBufferAttribute ? a.data.array : a.array;
+  const [from, step] = a.isInterleavedBufferAttribute ? [a.offset, a.data.stride] : [0, a.itemSize];
+  return [array, from, step, a.normalized ? 1 / FULL[array.constructor.name] : 1];
+}
+
 // Quantised attributes carry their scale on the node. Bake it back in, so that
 // noise projected in object space is in ship units on every part.
 export function settle(mesh) {
   const g = mesh.geometry;
-  const fold = g.getAttribute("_fold");
-  if (fold) {
-    // what is polished comes with finer normals, folded flat by tools/pack.mjs
-    const out = new Float32Array(fold.count * 3);
-    for (let i = 0; i < fold.count; i++) {
-      let x = fold.getX(i) / 2047;
-      let y = fold.getY(i) / 2047;
-      const z = 1 - Math.abs(x) - Math.abs(y);
-      if (z < 0) [x, y] = [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)];
-      const s = Math.hypot(x, y, z);
-      out[i * 3] = x / s;
-      out[i * 3 + 1] = y / s;
-      out[i * 3 + 2] = z / s;
-    }
-    g.deleteAttribute("_fold");
-    g.setAttribute("normal", new THREE.BufferAttribute(out, 3));
-  }
-  for (const name of ["position", "normal"]) {
-    const a = g.getAttribute(name);
-    const out = new Float32Array(a.count * 3);
-    for (let i = 0; i < a.count; i++) {
-      out[i * 3] = a.getX(i);
-      out[i * 3 + 1] = a.getY(i);
-      out[i * 3 + 2] = a.getZ(i);
-    }
-    g.setAttribute(name, new THREE.BufferAttribute(out, 3));
-  }
   mesh.updateMatrix();
-  g.applyMatrix4(mesh.matrix);
+  const e = mesh.matrix.elements;
+  const n = g.getAttribute("position").count;
+  const at = new Float32Array(n * 3);
+  {
+    const [a, from, step, k] = raw(g.getAttribute("position"));
+    for (let i = 0, j = from, o = 0; i < n; i++, j += step, o += 3) {
+      const x = a[j] * k, y = a[j + 1] * k, z = a[j + 2] * k;
+      at[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      at[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      at[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+  }
+  const to = new Float32Array(n * 3);
+  {
+    // what is polished comes with finer normals, folded flat by tools/pack.mjs
+    const fold = g.getAttribute("_fold");
+    const [a, from, step, k] = raw(fold || g.getAttribute("normal"));
+    const m = new THREE.Matrix3().getNormalMatrix(mesh.matrix).elements;
+    for (let i = 0, j = from, o = 0; i < n; i++, j += step, o += 3) {
+      let x, y, z;
+      if (fold) {
+        x = a[j] / 2047;
+        y = a[j + 1] / 2047;
+        z = 1 - Math.abs(x) - Math.abs(y);
+        if (z < 0) {
+          const was = x;
+          x = (1 - Math.abs(y)) * (was < 0 ? -1 : 1);
+          y = (1 - Math.abs(was)) * (y < 0 ? -1 : 1);
+        }
+      } else {
+        x = a[j] * k;
+        y = a[j + 1] * k;
+        z = a[j + 2] * k;
+      }
+      const u = m[0] * x + m[3] * y + m[6] * z, v = m[1] * x + m[4] * y + m[7] * z, w = m[2] * x + m[5] * y + m[8] * z;
+      const s = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
+      to[o] = u * s;
+      to[o + 1] = v * s;
+      to[o + 2] = w * s;
+    }
+    if (fold) g.deleteAttribute("_fold");
+  }
+  g.setAttribute("position", new THREE.BufferAttribute(at, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(to, 3));
+  g.boundingBox = g.boundingSphere = null;
   mesh.position.set(0, 0, 0);
   mesh.quaternion.identity();
   mesh.scale.set(1, 1, 1);
@@ -177,7 +202,8 @@ function joined(a, b) {
 const HALVES = /^(nose|tail|top|bottom|frame)$/;
 const INSIDE = ["frame", "bus", "core", "data", "gima", "gimb", "gimc"];
 
-export function createShip(gltf, grain, time, { small, marks }) {
+// breath: whom to ask for time, as in pace.js
+export async function createShip(gltf, grain, time, { small, marks, breath }) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -208,10 +234,6 @@ export function createShip(gltf, grain, time, { small, marks }) {
   if (marks) M.ink = lacquer(grain, { wave, marks, roughness: 0.42, metalness: 0 });
   const paint = resprays({ hull: M.hull, accent: M.accent, ...(marks ? { ink: M.ink } : {}) }, wave, [M.ember, M.glowB].map((m) => m.uniforms.uColor.value));
   paint.set("pearl");
-
-  // light from inside, for when there is an inside
-  const ember = new THREE.PointLight(0xff3aa8, 0, 0, 1.7);
-  body.add(ember);
 
   const nodes = {};
   gltf.scene.updateMatrixWorld(true);
@@ -244,6 +266,7 @@ export function createShip(gltf, grain, time, { small, marks }) {
       body.add(twin);
     }
     for (const mesh of meshes) {
+      await breath();
       settle(mesh);
       const g = mesh.geometry;
       const slot = mesh.material.name;
@@ -263,7 +286,8 @@ export function createShip(gltf, grain, time, { small, marks }) {
     }
   }
 
-  if (marks) letter(nodes, M.ink);
+  if (marks) await letter(nodes, M.ink, breath);
+  await breath();
 
   // --- exhaust ---
   const plumeGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 14, true);
@@ -361,11 +385,12 @@ export function createShip(gltf, grain, time, { small, marks }) {
       if (nodes.top) nodes.top.rotation.x = turn * 0.1;
       if (nodes.bottom) nodes.bottom.rotation.x = -turn * 0.08;
     },
-    // which layer is being talked about: the others step back into the dark
+    // which layer is being talked about: the others step back into the dark.
+    // Gives back how much light there is inside, for when there is an inside.
     focus(weights, k) {
       M.reactor.uniforms.uGain.value = 0.9 + weights.core * 0.9;
       M.glowC.uniforms.uGain.value = 1.8 + weights.data * 2.0;
-      ember.intensity = k * (7 + weights.core * 9 - weights.data * 3);
+      return k * (7 + weights.core * 9 - weights.data * 3);
     },
     update(dt, t, want) {
       paint.update(dt);

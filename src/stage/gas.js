@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { heaven } from "./sky.js";
 import { picture } from "./picture.js";
+import { fill, unpack } from "./pour.js";
+import { skyFile } from "./files.js";
 
 // The sharp part of the sky: a belt right round it, as high as the camera ever
 // looks, eight strips wide. In one piece it would be fifty megabytes handed to
@@ -33,10 +35,16 @@ export function createGas(renderer, { small }) {
 
   const here = heaven.hStrip.value.fill(0);
   let dead = false;
-  const get = (i) => picture(`/sky/gas-${i}${large ? "" : "-s"}.webp`);
+  const file = (i) => skyFile(`gas-${i}${large ? "" : "-s"}`);
 
+  // turn: whom to ask for time, once somebody is watching
   async function strip(i, turn) {
-    const t = await get(i);
+    const bytes = turn && (await unpack(file(i), 4));
+    if (bytes) {
+      if (await fill(renderer, raw, bytes, { parts: 4, breathe: turn, over: () => dead, x: i * w })) here[i] = 1;
+      return;
+    }
+    const t = await picture(file(i));
     if (turn) await turn();
     if (dead) return t.dispose();
     renderer.state.activeTexture(gl.TEXTURE0);

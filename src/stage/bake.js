@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { compiled } from "./driver.js";
 
 // Textures the page makes for itself on the graphics card, once, at start-up.
 // Nothing here is downloaded: the grain on the hull and the stone of an asteroid
@@ -27,8 +28,8 @@ export function baked() {
   return all;
 }
 
-// Set by the stage once somebody is watching: resolves when a large drawing
-// will not be noticed. Before that there is nobody to notice.
+// Set by the stage once somebody is watching: resolves when a strip of a large
+// drawing will not be noticed. Before that there is nobody to notice.
 export const quiet = { wait: null };
 
 // always 1, and only we know it
@@ -57,7 +58,7 @@ export function bake(renderer, fragment, width, height, { uniforms = {}, wrapS, 
   let gone = false;
   target.addEventListener("dispose", () => (gone = true));
   waiting.push(
-    renderer.compileAsync(quad, cam).then(async () => {
+    compiled(renderer, quad, cam).then(async () => {
       const parts = quiet.wait && width > 1000 ? 16 : 1;
       target.scissorTest = parts > 1;
       for (let i = 0; i < parts; i++) {

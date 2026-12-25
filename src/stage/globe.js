@@ -3,6 +3,7 @@ import { AIR, airUniforms, rim } from "./air.js";
 import { ONE } from "./bake.js";
 import { heaven, HEAVEN } from "./sky.js";
 import { pour } from "./pour.js";
+import { skyFile } from "./files.js";
 import { ramp } from "./timeline.js";
 
 // A world that somebody could have photographed.
@@ -140,7 +141,7 @@ export function createGlobe(stage, { radius, air, white = 2.3, dome = [0.16, 0.2
 // One picture may be worn by several worlds. list: name of the picture, whether
 // it is in colour, and who wears it as what.
 export async function dressWorlds(renderer, list, { small, breathe, over }) {
-  const coming = list.map(([name, colour]) => pour(`/sky/${name}${small ? "-s" : ""}.webp`, { colour }));
+  const coming = list.map(([name, colour]) => pour(skyFile(`${name}${small ? "-s" : ""}`), { colour }));
   const kept = [];
   for (let i = 0; i < list.length && !over(); i++) {
     const wearers = list[i][2];

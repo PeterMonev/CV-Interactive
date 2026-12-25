@@ -22,8 +22,8 @@ export function Garage() {
   // Nobody expects a background to be something you can take hold of.
   useEffect(() => {
     let id = 0;
-    const off = onStageReady((k) => {
-      if (k < 1 || id) return;
+    const off = onStageReady(() => {
+      if (id) return;
       id = setTimeout(() => {
         if (window.scrollY < 40 && ship()) ship().hint();
       }, 6500);

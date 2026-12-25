@@ -419,11 +419,11 @@
   pointer-events: auto;
 }
 .garage.is-gone,
-.cv-root:not(.is-live) .garage {
+:root:not(.has-ship) .garage {
   visibility: hidden;
 }
-.is-live .garage-bar {
-  animation: garageIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 1.7s both;
+.has-ship .garage-bar {
+  animation: garageIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 1.2s both;
 }
 @keyframes garageIn {
   from { opacity: 0; transform: translateY(18px); }

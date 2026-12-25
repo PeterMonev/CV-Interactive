@@ -18,7 +18,8 @@ import { NAV_LINKS } from "./data/nav.js";
 import { Stage } from "./stage/Stage.jsx";
 import { useStill } from "./stage/mode.js";
 import { BootLoader } from "./components/chrome/BootLoader.jsx";
-import { Cursor3D, ScrollToTopButton } from "./components/ui/lazy3d.js";
+import { Cursor3D } from "./components/chrome/Cursor3D.jsx";
+import { ScrollToTopButton } from "./components/chrome/ScrollToTopButton.jsx";
 import { CursorSpotlight } from "./components/chrome/CursorSpotlight.jsx";
 import { Nav } from "./components/chrome/Nav.jsx";
 import { CommandPalette } from "./components/chrome/CommandPalette.jsx";
@@ -66,7 +67,6 @@ function AppShell() {
   const { t } = useLang();
   const still = useStill();
   const [booted, setBooted] = useState(() => prefersReducedMotion());
-  const [covered, setCovered] = useState(!booted);
   const [active, setActive] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [indicator, setIndicator] = useState({ left: 0, width: 0, opacity: 0 });
@@ -127,6 +127,7 @@ function AppShell() {
     return () => window.removeEventListener("resize", measure);
   }, [active]);
 
+  const open = useCallback(() => setBooted(true), []);
   const scrollTo = useCallback((id) => {
     travel(id);
     setMenuOpen(false);
@@ -154,7 +155,7 @@ function AppShell() {
         {t("nav.skip")}
       </a>
 
-      {covered && <BootLoader onOpen={() => setBooted(true)} onGone={() => setCovered(false)} />}
+      <BootLoader onOpen={open} />
 
       {/* The bar already knows how far down the page you are; naming the section
           lets it also say which one, in the colour that section uses elsewhere. */}

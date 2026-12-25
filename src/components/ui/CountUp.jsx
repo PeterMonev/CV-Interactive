@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useReveal } from "../../hooks/useReveal.js";
 import { prefersReducedMotion } from "../../utils/motion.js";
+import { whenCalm } from "../../utils/calm.js";
 
 // The figure is driven by scroll position rather than by a timer of its own.
 //
@@ -10,14 +11,16 @@ import { prefersReducedMotion } from "../../utils/motion.js";
 // deliberately short — full value by the time the row sits comfortably in view —
 // so nobody who stops half way is left looking at a wrong number.
 //
-// GSAP is imported on demand: a counter is not worth putting an animation
-// library in front of the first paint. Until it lands, and for anyone who asked
-// for reduced motion, the original timed count runs instead.
+// GSAP is imported on demand, once the page has nothing better to do: a counter
+// is not worth putting an animation library in front of the first screen. Until
+// it lands, and for anyone who asked for reduced motion, the original timed count
+// runs instead.
 export function CountUp({ to, duration = 1200 }) {
   const [revealRef, visible] = useReveal(0.4);
   const [val, setVal] = useState(0);
   const elRef = useRef(null);
   const scrubbedRef = useRef(false);
+  const timedRef = useRef(false);
 
   useEffect(() => {
     const el = elRef.current;
@@ -26,8 +29,10 @@ export function CountUp({ to, duration = 1200 }) {
     let tween = null;
     let cancelled = false;
 
-    import("../../utils/scrollFx.js").then(({ gsap, ScrollTrigger }) => {
-      if (cancelled || !elRef.current) return;
+    whenCalm().then(() => !cancelled && import("../../utils/scrollFx.js")).then((fx) => {
+      // a number that has already been counted is not counted again
+      if (cancelled || !elRef.current || timedRef.current) return;
+      const { gsap } = fx;
       scrubbedRef.current = true;
       const state = { n: 0 };
       tween = gsap.to(state, {
@@ -55,6 +60,7 @@ export function CountUp({ to, duration = 1200 }) {
   // Fallback for reduced motion, and for the moment before GSAP arrives.
   useEffect(() => {
     if (!visible || scrubbedRef.current) return undefined;
+    timedRef.current = true;
     let raf;
     const start = performance.now();
     const tick = (now) => {

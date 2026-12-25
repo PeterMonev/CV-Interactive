@@ -1,102 +1,41 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import * as THREE from "three";
-import { guardContext, createRenderer } from "../../utils/gfx.js";
-import { useSceneGeneration } from "../../hooks/useSceneGeneration.js";
-import { ArrowUp } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
 import { prefersReducedMotion, magneticMove, magneticLeave } from "../../utils/motion.js";
 import { travel } from "../../utils/glide.js";
+import { torus, wire } from "../../utils/wire.js";
 
-function ScrollTop3D({ onFail, visible }) {
-  const mountRef = useRef(null);
+const SHAPE = torus(0.78, 0.32, 6, 12);
+const CYAN = [0, 229, 255];
+
+function Ring({ visible }) {
+  const ref = useRef(null);
   const shown = useRef(visible);
   shown.current = visible;
 
-  const [generation, rebuildScene] = useSceneGeneration();
-
   useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return undefined;
     const reduced = prefersReducedMotion();
-
-    let renderer;
-    let scene;
-    let camera;
-    let geo;
-    let edges;
-    let mat;
-    let shape;
-    // declared out here on purpose: the cleanup below is outside the try, and a
-    // const inside it would not exist by the time unmounting calls it
-    let unguardContext = null;
-
-    try {
-      scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
-      camera.position.z = 3;
-
-      renderer = createRenderer({ antialias: true, alpha: true });
-      if (!renderer) {
-        // no WebGL here: a plain arrow is better than an empty circle
-        onFail();
-        return undefined;
-      }
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(42, 42);
-      while (container.firstChild) {
-        container.removeChild(container.firstChild);
-      }
-      container.appendChild(renderer.domElement);
-      unguardContext = guardContext(renderer, rebuildScene, { attempt: generation });
-
-      // dodecahedron — more visually interesting than a plain arrow shape,
-      // cyan so it reads clearly now that the button has no filled background
-      geo = new THREE.TorusGeometry(0.78, 0.32, 6, 12);
-      edges = new THREE.EdgesGeometry(geo);
-      mat = new THREE.LineBasicMaterial({
-        color: 0x00e5ff,
-        transparent: true,
-        opacity: 0.95,
-      });
-      shape = new THREE.LineSegments(edges, mat);
-      scene.add(shape);
-    } catch (err) {
-      onFail();
-      return undefined;
-    }
-
-    let raf = null;
+    const draw = wire(ref.current, 42, SHAPE);
+    let raf = 0;
+    let y = 0;
     function animate() {
       raf = requestAnimationFrame(animate);
       // nobody can see it, so nobody pays for it
       if (!shown.current) return;
-      if (!reduced) {
-        shape.rotation.y += 0.006;
-        shape.rotation.x = Math.sin(performance.now() * 0.0004) * 0.1;
-      }
-      renderer.render(scene, camera);
+      if (!reduced) y += 0.006;
+      draw({ x: reduced ? 0 : Math.sin(performance.now() * 0.0004) * 0.1, y, rgb: CYAN, alpha: 0.95 });
     }
     animate();
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
-    return () => {
-      if (unguardContext) unguardContext();
-      cancelAnimationFrame(raf);
-      geo.dispose();
-      edges.dispose();
-      mat.dispose();
-      renderer.dispose();
-      if (renderer.domElement && renderer.domElement.parentNode) {
-        renderer.domElement.parentNode.removeChild(renderer.domElement);
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [generation]);
-
-  return <div ref={mountRef} className="scroll-top-3d" aria-hidden="true" />;
+  return (
+    <div className="scroll-top-3d" aria-hidden="true">
+      <canvas ref={ref} />
+    </div>
+  );
 }
 
 export function ScrollToTopButton() {
   const [visible, setVisible] = useState(false);
-  const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
     // Watching the hero section's visibility (rather than doing manual
@@ -119,8 +58,6 @@ export function ScrollToTopButton() {
     return () => io.disconnect();
   }, []);
 
-  const handleFail = useCallback(() => setWebglFailed(true), []);
-
   function handleClick() {
     travel(0);
   }
@@ -135,7 +72,7 @@ export function ScrollToTopButton() {
       onMouseMove={magneticMove}
       onMouseLeave={magneticLeave}
     >
-      {webglFailed ? <ArrowUp size={20} /> : <ScrollTop3D onFail={handleFail} visible={visible} />}
+      <Ring visible={visible} />
     </button>
   );
 }

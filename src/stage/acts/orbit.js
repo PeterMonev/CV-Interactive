@@ -3,11 +3,11 @@ import { surface } from "../surfaces.js";
 import { bake } from "../bake.js";
 import { createGlobe, dressWorlds } from "../globe.js";
 import { createIce } from "../ice.js";
-import { scatter, sign, wrap, MONO, DISPLAY } from "../props.js";
+import { scatter, sign, wrap, lettering, MONO, DISPLAY } from "../props.js";
 import { glacier } from "../stone.js";
-import { createFleet, certificate } from "../craft.js";
+import { createFleet, certificate, paper } from "../craft.js";
+import { ball } from "../ball.js";
 import { RING_START, PLATES, PLATE_STEP } from "../route.js";
-import { onStageCopy } from "../copy.js";
 import { ramp } from "../timeline.js";
 
 // Certificates: a run along the rings of a gas giant. Eighteen satellites hang
@@ -69,7 +69,7 @@ const GIANT = /* glsl */ `
   }
 `;
 
-export function createOrbit(stage, props) {
+export async function createOrbit(stage, props, breath) {
   const { renderer, grain, clock, small } = stage;
   const group = new THREE.Group();
 
@@ -99,12 +99,13 @@ export function createOrbit(stage, props) {
   // how much of all this has come out of the sky
   const seen = { value: 1 };
   const globe = createGlobe(stage, {
-    radius: R, geometry: new THREE.SphereGeometry(R, small ? 96 : 192, small ? 64 : 128),
+    radius: R, geometry: ball(R, small ? 96 : 192, small ? 64 : 128),
     air: { height: 0.0042, blue: [0.060, 0.085, 0.240], ozone: [0.004, 0.050, 0.002], dust: 0.012, power: 1.25, night: [0.0030, 0.0014, 0.0060] },
     dome: [0.08, 0.05, 0.16], white: 1.75, surface: GIANT, uniforms: { tBands: { value: bands.texture } },
   });
   globe.expect(1);
   let worn = [];
+  await breath();
 
   const ringGeo = new THREE.RingGeometry(IN, OUT, small ? 160 : 288, 1);
   ringGeo.rotateX(-Math.PI / 2);
@@ -161,6 +162,7 @@ export function createOrbit(stage, props) {
   // --- ice ---
   const grains = createIce({ small, clock, grain, bands: bands.texture, inner: IN, outer: OUT, radius: R, level: LEVEL, sun, show: seen });
   group.add(grains.group);
+  await breath();
   const ice = glacier(grain, stage.stone.texture, { small, fog: 0.0050, time: clock, show: seen });
   const len = PLATES * PLATE_STEP + 190;
   const chunks = scatter(props.ice, ice, small ? 170 : 430, (i, p) => {
@@ -169,6 +171,7 @@ export function createOrbit(stage, props) {
     if (Math.abs(p.x) < 4 && s > 0.8) p.x += Math.sign(p.x || 1) * 6;
     return s;
   });
+  await breath();
   const shards = scatter(props.chips, ice, small ? 420 : 1500, (i, p) => {
     const s = 0.05 + Math.pow(Math.random(), 3) * 0.30;
     p.set((Math.random() + Math.random() - 1) * 62, -6.1 + (Math.random() + Math.random() - 1) * 1.7, RING_START - 14 - Math.random() * len);
@@ -178,6 +181,7 @@ export function createOrbit(stage, props) {
   group.add(chunks, shards);
 
   // --- satellites ---
+  await breath();
   const fleet = createFleet(stage, props.parts, PLATES, seen);
   group.add(fleet.group);
   const plates = [];
@@ -186,6 +190,7 @@ export function createOrbit(stage, props) {
   const tone = ["#00e5ff", "#ff3ec9", "#a78bfa", "#5eead4"];
   const pane = new THREE.PlaneGeometry(4.14, 1.88);
   for (let i = 0; i < PLATES; i++) {
+    if (i % 4 === 0) await breath();
     const face = sign(W, H, () => {});
     const glass = surface(grain, { color: 0x04050c, roughness: 0.10, wear: 0, grime: 0, occlusion: 0, detail: 0, fog: 0.0042, vary: false, show: seen });
     glass.emissive.set(0xffffff);
@@ -201,17 +206,22 @@ export function createOrbit(stage, props) {
     plates.push(m);
     group.add(m);
   }
-  const offCopy = onStageCopy((copy) => {
-    if (!copy.certs) return;
-    plates.forEach((m) => {
-      const { i, face } = m.userData;
-      const cert = copy.certs[i];
-      m.userData.ready = !!cert;
-      if (!cert) return;
-      certificate(face.canvas.getContext("2d"), W, H, { ...cert, index: i, total: copy.certs.length, holder: "Peter Monev", accent: tone[i % 4], other: tone[(i + 1) % 4] }, { wrap, MONO, DISPLAY });
-      face.texture.needsUpdate = true;
-    });
+  const words = lettering(breath, ({ certs = [] }) => {
+    const sheets = tone.map((c, n) => paper(W, H, c, tone[(n + 1) % 4]));
+    return [
+      ...sheets.flatMap((s) => s.steps),
+      ...plates.map((m) => () => {
+        const { i, face } = m.userData;
+        const cert = certs[i];
+        m.userData.ready = !!cert;
+        if (!cert) return;
+        const ink = { index: i, total: certs.length, holder: "Peter Monev", accent: tone[i % 4], other: tone[(i + 1) % 4] };
+        certificate(face.canvas.getContext("2d"), W, H, sheets[i % 4].canvas, { ...cert, ...ink }, { wrap, MONO, DISPLAY });
+        face.texture.needsUpdate = true;
+      }),
+    ];
   });
+  await words.done;
 
   const eye = new THREE.Vector3();
   const at = new THREE.Vector3();
@@ -279,7 +289,7 @@ export function createOrbit(stage, props) {
       return now;
     },
     dispose() {
-      offCopy();
+      words.off();
       bands.dispose();
       globe.mesh.geometry.dispose();
       globe.dispose();

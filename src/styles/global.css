@@ -103,44 +103,6 @@
         box-shadow: 0 0 0 5px rgba(0,229,255,0.18), 0 0 22px -4px rgba(0,229,255,0.85);
       }
 
-      /* boot loader */
-      .boot { position: fixed; inset: 0; z-index: 300; overflow: hidden; }
-      .boot-half {
-        position: absolute; left: 0; right: 0; height: 50.1%; background: #05060f;
-        transition: transform 1.05s cubic-bezier(0.77, 0, 0.18, 1); will-change: transform;
-      }
-      .boot-top { top: 0; }
-      .boot-low { bottom: 0; }
-      .boot-line {
-        position: absolute; top: 50%; left: 50%; width: min(62vw, 720px); height: 1px; margin: 0;
-        transform: translateX(-50%); background: rgba(255,255,255,0.10);
-        transition: width 0.55s cubic-bezier(0.77, 0, 0.18, 1), opacity 0.5s ease 0.35s;
-      }
-      .boot-line i {
-        position: absolute; inset: 0; transform: scaleX(0); transform-origin: 0 50%;
-        background: linear-gradient(90deg, var(--cyan), var(--violet, #8b5cf6) 45%, var(--magenta));
-        box-shadow: 0 0 22px 1px rgba(255,62,201,0.55), 0 0 60px 4px rgba(0,229,255,0.22);
-      }
-      .boot-name {
-        position: absolute; left: 50%; bottom: calc(50% + 22px); width: min(62vw, 720px); margin: 0;
-        transform: translateX(-50%);
-        font-family: 'Space Grotesk', 'Manrope', sans-serif; font-weight: 600; font-size: clamp(30px, 6.2vw, 84px);
-        letter-spacing: -0.045em; line-height: 0.95; color: #f3f6ff; white-space: nowrap;
-        transition: opacity 0.3s ease, transform 0.5s cubic-bezier(0.77, 0, 0.18, 1);
-      }
-      .boot-row {
-        position: absolute; left: 50%; top: calc(50% + 18px); width: min(62vw, 720px); margin: 0;
-        transform: translateX(-50%); display: flex; justify-content: space-between; align-items: baseline;
-        font-family: 'JetBrains Mono', monospace; font-size: var(--text-xs); color: var(--muted); letter-spacing: 0.04em;
-        transition: opacity 0.3s ease;
-      }
-      .boot-row b { font-weight: 500; color: var(--cyan); font-variant-numeric: tabular-nums; }
-      .boot-open { pointer-events: none; }
-      .boot-open .boot-top { transform: translateY(-101%); }
-      .boot-open .boot-low { transform: translateY(101%); }
-      .boot-open .boot-line { width: 100vw; opacity: 0; }
-      .boot-open .boot-name { opacity: 0; transform: translate(-50%, -26px); }
-      .boot-open .boot-row { opacity: 0; }
       /* Fourteen of these make the trail, so the gradient is deliberately faint:
          what you see is the stack, and at rest they sit on top of one another.
          A violet middle rather than one flat cyan wash, the same two colours

@@ -10,7 +10,8 @@ import { HOLD } from "./tracks.js";
 // loads, a language is switched, a card opens) and nothing in the world moves
 // to the wrong place.
 
-export function createTimeline() {
+// there: whether there is anything to see yet at a moment of the trip
+export function createTimeline({ there = () => true } = {}) {
   let names = [];
   let ys = [];
   let ts = [];
@@ -147,18 +148,22 @@ export function createTimeline() {
       // A click takes the ship forward wherever the place is on the page; a hand
       // on the scroll bar takes it the way the hand goes.
       g.dir = state.way = g.dir || (g.then ? 1 : Math.sign(state.target - state.t) || 1);
-      // the ship keeps moving until the light has closed over it
-      state.velocity += (g.dir * 0.5 - state.velocity) * Math.min(1, dt * 14);
-      state.t += state.velocity * dt;
-      if (state.leap < 1) return state.t;
+      if (state.leap < 1) {
+        // the ship keeps moving until the light has closed over it
+        state.velocity += (g.dir * 0.5 - state.velocity) * Math.min(1, dt * 14);
+        state.t += state.velocity * dt;
+        return state.t;
+      }
       if (g.then) {
         g.then();
         g.then = null;
         return state.t;
       }
-      // whoever is still pulling the scroll bar has not arrived yet
+      // Whoever is still pulling the scroll bar has not arrived yet. And right
+      // after the opening the place may still be on its way itself.
       g.waited += dt;
       if (rate > 2 && g.waited < 1.5) return state.t;
+      if (g.waited < 3 && !there(state.target)) return state.t;
       going = null;
       state.away = false;
       state.t = Math.max(0, state.target - g.dir * 0.16);

@@ -129,6 +129,8 @@ export function createScript(stage) {
   let route = null;
   let ship = null;
   let shape = "";
+  const PLACES = ["flight", "station", "orbit", "worlds", "screens", "hole"];
+  const lay = (name) => route && stage[name] && stage[name].layout && stage[name].layout(route);
   function reshape() {
     const a = Math.round(camera.aspect * 100) / 100;
     const key = `${a}|${Math.round(stage.width / 40)}`;
@@ -137,9 +139,11 @@ export function createScript(stage) {
     const tall = a < 0.85;
     route = createRoute(tall);
     ship = shipTrack(tall, a);
-    ["flight", "orbit", "worlds", "screens"].forEach((n) => stage[n] && stage[n].layout(route));
-    if (stage.station) stage.station.group.position.set(...route.station);
+    PLACES.forEach(lay);
   }
+  // Most of them are finished after the trip has begun. Should anybody be there
+  // already, a place comes up instead of being there from one frame to the next.
+  const born = (act, time) => ramp(time - act.since, 0, 1.2);
 
   // It would fall behind long before the reader has finished the paragraph
   // about who this is, so it keeps the ship company until the ship opens.
@@ -295,8 +299,11 @@ export function createScript(stage) {
 
     // --- ship ---
     const s = ship(t);
-    const ease = 1 - ramp(intro, 0.0, 0.9);
     const S = stage.ship;
+    // It drops out of nowhere, a long way off, and brakes. Everything about that
+    // goes by how far there is still to go.
+    const ease = (1 - stage.arrive) ** 3;
+    const off = 26 ** ease;
     if (S) {
       const qc = clamp((t - at("certificates")) / 0.8);
       const weave = gate(t, at("certificates"), at("certificates", 0.08), at("certificates", 0.92), at("certificates", 1));
@@ -306,11 +313,11 @@ export function createScript(stage) {
       const leave = since < 0 || since > 6.5 ? 0 : clamp((since - 0.9) / 1.5) ** 3;
       const back = since > 6.5 ? 1 - ramp(since, 6.5, 9.6) : 0;
       if (since > 9.6) sentAt = -1;
-      S.root.visible = !(t > at("hologram", 0.02) && t < at("hologram", 0.98)) && !(since >= 3 && since <= 6.5);
+      S.root.visible = stage.arrive > 0 && !(t > at("hologram", 0.02) && t < at("hologram", 0.98)) && !(since >= 3 && since <= 6.5);
       S.root.position.set(
-        s[0] + p.sx * 0.12 + ease * 5.5 + wx + back * 6,
-        s[1] + Math.sin(time * 0.62) * 0.09 - ease * 1.6 + back * 4,
-        s[2] - ease * 20 - leave * 340 + back * (12 - s[2])
+        (s[0] - s[2] * ease * (tall ? 0.19 : 0.16)) * off + p.sx * 0.12 + wx + back * 6,
+        (s[1] - s[2] * ease * (tall ? 0.07 : 0.15)) * off + Math.sin(time * 0.62) * 0.09 + back * 4,
+        s[2] * off - leave * 340 + back * (12 - s[2])
       );
       if (leave > 0 && stage.holeAt) {
         // straight for the middle of it, on the line that runs there from the eye
@@ -321,7 +328,7 @@ export function createScript(stage) {
       e.set(
         (s[4] + Math.sin(time * 0.47) * 0.9 - p.sy * 3.2) * DEG,
         (s[3] + p.sx * 5 + ease * 40) * DEG,
-        (s[5] + Math.sin(time * 0.38) * 1.3 - p.sx * 3 + bank + ease * 24 + wr) * DEG
+        (s[5] + Math.sin(time * 0.38) * 1.3 - p.sx * 3 + bank + ease * 74 + wr) * DEG
       );
       S.root.quaternion.setFromEuler(e);
       if (hand.roll) S.root.quaternion.multiply(turn.setFromAxisAngle(FORE, hand.roll));
@@ -338,7 +345,8 @@ export function createScript(stage) {
         const [a, b] = layerWindow(i);
         return k * gate(q, a, a + 0.03, b - 0.03, b);
       };
-      S.focus({ core: on(2), data: on(3) }, k);
+      lights.ember.intensity = S.focus({ core: on(2), data: on(3) }, k);
+      lights.ember.position.copy(S.root.position);
       S.update(dt, time, thrust(t) + (push * 0.7 + ease * 0.9 + warp * 2.2 + hyper + hand.boost * 1.8) * (1 - clamp(k * 4)) + charge * 0.5 * ramp(t, at("contact") - 0.2, at("contact")));
     }
     const target = S ? S.root.position : tmp.set(s[0], s[1], s[2]);
@@ -420,19 +428,19 @@ export function createScript(stage) {
     // comes out of the sky; whatever is on its way out goes back into it.
     let flash = 0;
     if (stage.flight) {
-      const k = ramp(t, at("layers", 0.86), at("job0", 0.12));
+      const k = ramp(t, at("layers", 0.86), at("job0", 0.12)) * born(stage.flight, time);
       const on = k > 0 && d[2] > GATES[GATES.length - 1] - 150;
       stage.flight.group.visible = on;
       if (on) flash = stage.flight.update(time, d[2], d[2] + s[2], k);
     }
     if (stage.station) {
-      const k = ramp(t, at(LAST_JOB) - 0.28, at(LAST_JOB, 0.75));
+      const k = ramp(t, at(LAST_JOB) - 0.28, at(LAST_JOB, 0.75)) * born(stage.station, time);
       const on = k > 0 && t < at("certificates", 0.12);
       stage.station.group.visible = on;
       if (on) stage.station.update(time, k);
     }
     if (stage.orbit) {
-      const k = ramp(t, at("education", 0.35), at("education", 1)) * (1 - ramp(t, at("certificates", 0.97), at("skills", 0.02)));
+      const k = ramp(t, at("education", 0.35), at("education", 1)) * (1 - ramp(t, at("certificates", 0.97), at("skills", 0.02))) * born(stage.orbit, time);
       const on = k > 0;
       stage.orbit.group.visible = on;
       stage.cert = on ? stage.orbit.update(time, dt, sun, camera, stage.hover, k) : -1;
@@ -449,7 +457,7 @@ export function createScript(stage) {
     }
     const hole = stage.hole;
     if (hole) {
-      const k = ramp(t, at("hologram", 0.93), at("contact", 0.04));
+      const k = ramp(t, at("hologram", 0.93), at("contact", 0.04)) * born(hole, time);
       hole.mesh.visible = k > 0.002;
       if (hole.mesh.visible) {
         // It is there from the first, only very small: space has to start to
@@ -546,9 +554,8 @@ export function createScript(stage) {
   }
   run.dispose = () => offContact();
   run.route = () => route;
-  run.relayout = () => {
-    shape = "";
-  };
+  // one more place is finished
+  run.place = lay;
   // somewhere else on the trip, without having flown there
   run.reset = () => {
     first = true;

@@ -1,74 +1,32 @@
 import { useEffect, useRef } from "react";
-import * as THREE from "three";
-import { guardContext, createRenderer } from "../../utils/gfx.js";
-import { useSceneGeneration } from "../../hooks/useSceneGeneration.js";
 import { prefersReducedMotion } from "../../utils/motion.js";
 import { currentAccent } from "../../utils/cursorAccent.js";
+import { octahedron, wire } from "../../utils/wire.js";
+
+const SHAPE = octahedron(0.85);
 
 export function Cursor3D() {
   const wrapRef = useRef(null);
-  const mountRef = useRef(null);
-
-  const [generation, rebuildScene] = useSceneGeneration();
+  const canvasRef = useRef(null);
 
   useEffect(() => {
     if (prefersReducedMotion()) return undefined;
 
-    // A touch device has no cursor to replace. Building one anyway spent a
-    // WebGL context — of which a phone has far fewer than the sixteen a
-    // desktop browser offers — on a scene that can never be seen.
+    // a touch device has no cursor to replace
     const finePointer =
       !window.matchMedia ||
       window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     if (!finePointer) return undefined;
 
     const wrap = wrapRef.current;
-    const container = mountRef.current;
-    if (!wrap || !container) return undefined;
+    const canvas = canvasRef.current;
+    if (!wrap || !canvas) return undefined;
 
     const size = 46;
-    let renderer;
-    let scene;
-    let camera;
-    let geo;
-    let edges;
-    let mat;
-    let shape;
-    // declared out here on purpose: the cleanup below is outside the try, and a
-    // const inside it would not exist by the time unmounting calls it
-    let unguardContext = null;
+    const draw = wire(canvas, size, SHAPE);
 
-    try {
-      scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
-      camera.position.z = 3;
-
-      renderer = createRenderer({ antialias: true, alpha: true });
-      if (!renderer) return undefined;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(size, size);
-      while (container.firstChild) {
-        container.removeChild(container.firstChild);
-      }
-      container.appendChild(renderer.domElement);
-      unguardContext = guardContext(renderer, rebuildScene, { attempt: generation });
-
-      geo = new THREE.OctahedronGeometry(0.85, 0);
-      edges = new THREE.EdgesGeometry(geo);
-      mat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.9 });
-      shape = new THREE.LineSegments(edges, mat);
-      scene.add(shape);
-    } catch (err) {
-      // WebGL context unavailable — bail out without touching the native
-      // cursor's CSS class, so the OS pointer stays visible as a fallback.
-      return undefined;
-    }
-
-    // Native cursor is hidden ONLY via this class, toggled here — never by a
-    // blanket always-on CSS rule. That keeps the two in sync: if the 3D
-    // cursor fails above, we return early and never reach this line, so the
-    // native cursor is guaranteed to still be visible instead of neither
-    // cursor showing at all.
+    // The native cursor is hidden only by this class, and only from here: where
+    // there is no shape to take its place, it stays.
     document.body.classList.add("cursor3d-active");
 
     // Replacing the native cursor threw away the two things it was actually
@@ -94,6 +52,10 @@ export function Cursor3D() {
     let overText = false;
     let targetScale = 1;
     let targetOpacity = 0.9;
+    let scale = 1;
+    let opacity = 0.9;
+    let x = 0;
+    let y = 0;
     let spinX = IDLE_SPIN_X;
     let spinY = IDLE_SPIN_Y;
     let targetSpinX = IDLE_SPIN_X;
@@ -131,42 +93,29 @@ export function Cursor3D() {
     function animate() {
       spinX += (targetSpinX - spinX) * 0.1;
       spinY += (targetSpinY - spinY) * 0.1;
-      shape.rotation.x += spinX;
-      shape.rotation.y += spinY;
+      x += spinX;
+      y += spinY;
       // eased rather than set: the shape should arrive at the new size, not
       // jump to it, or crossing a row of links reads as a flicker
-      const s = shape.scale.x + (targetScale - shape.scale.x) * 0.2;
-      shape.scale.set(s, s, s);
-      mat.opacity += (targetOpacity - mat.opacity) * 0.2;
-      // sRGB on purpose: the constructor read 0x00e5ff as sRGB, so raw
-      // channels here would land a visibly different colour
-      const [ar, ag, ab] = currentAccent();
-      mat.color.setRGB(ar / 255, ag / 255, ab / 255, THREE.SRGBColorSpace);
-      renderer.render(scene, camera);
+      scale += (targetScale - scale) * 0.2;
+      opacity += (targetOpacity - opacity) * 0.2;
+      draw({ x, y, scale, rgb: currentAccent(), alpha: opacity });
       raf = requestAnimationFrame(animate);
     }
     animate();
 
     return () => {
-      if (unguardContext) unguardContext();
       cancelAnimationFrame(raf);
       window.removeEventListener("mousemove", handleMove);
       window.removeEventListener("mousedown", handleDown);
       window.removeEventListener("mouseup", handleUp);
       document.body.classList.remove("cursor3d-active");
-      geo.dispose();
-      edges.dispose();
-      mat.dispose();
-      renderer.dispose();
-      if (renderer.domElement && renderer.domElement.parentNode) {
-        renderer.domElement.parentNode.removeChild(renderer.domElement);
-      }
     };
-  }, [generation]);
+  }, []);
 
   return (
     <div ref={wrapRef} className="cursor-3d-wrap" aria-hidden="true">
-      <div ref={mountRef} />
+      <canvas ref={canvasRef} />
     </div>
   );
 }

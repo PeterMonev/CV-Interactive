@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { createGlobe, dressWorlds } from "../globe.js";
-import { sign, MONO } from "../props.js";
+import { ball } from "../ball.js";
+import { sign, lettering, MONO } from "../props.js";
 import { WORLD_AHEAD, worldStop } from "../route.js";
-import { onStageCopy } from "../copy.js";
 import { ramp } from "../timeline.js";
 
 // Skills: five worlds, one for each field, and none of them is a sphere with a
@@ -265,19 +265,23 @@ function highlight(ctx, text, x, y) {
   }
 }
 
-export function createWorlds(stage) {
+export async function createWorlds(stage, props, breath) {
   const { small, clock } = stage;
   const group = new THREE.Group();
   const bins = [];
 
   // thirty-two lines of the four languages the planet is named for
-  const codeSign = sign(small ? 1024 : 2048, small ? 512 : 1024, (ctx, w, h) => {
+  const codeSign = sign(small ? 1024 : 2048, small ? 512 : 1024, () => {});
+  {
+    const { width: w, height: h } = codeSign.canvas;
+    const ctx = codeSign.canvas.getContext("2d");
     const lh = h / 32;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, w, h);
     ctx.textBaseline = "middle";
     ctx.font = `600 ${lh * 0.76}px ${MONO}`;
     for (let i = 0; i < 32; i++) {
+      if (i % 4 === 0) await breath();
       let x = 0;
       let k = i;
       const parts = [];
@@ -298,15 +302,17 @@ export function createWorlds(stage) {
       });
       ctx.restore();
     }
-  });
+  }
   codeSign.texture.wrapS = codeSign.texture.wrapT = THREE.RepeatWrapping;
   codeSign.texture.colorSpace = THREE.NoColorSpace;
 
-  const sphere = new THREE.SphereGeometry(R, small ? 96 : 160, small ? 48 : 80);
-  const moonGeo = new THREE.SphereGeometry(0.5, 24, 16);
+  const sphere = ball(R, small ? 96 : 160, small ? 48 : 80);
+  const moonGeo = ball(0.5, 24, 16);
   const orbitGeo = new THREE.RingGeometry(0.9965, 1.0035, 180, 1);
 
-  const planets = KINDS.map((kind, i) => {
+  const planets = [];
+  for (const [i, kind] of KINDS.entries()) {
+    await breath();
     const globe = createGlobe(stage, {
       radius: R, air: kind.air, white: kind.white, dome: kind.dome, geometry: sphere,
       surface: kind.surface.replace(/HOPS/g, small ? "3" : "6"),
@@ -358,7 +364,7 @@ export function createWorlds(stage) {
     // the path its technologies keep to
     const orbit = new THREE.Group();
     orbit.rotation.set([0.30, -0.26, 0.22, 0.34, -0.24][i], 0, [0.20, -0.20, -0.30, -0.30, 0.24][i]);
-    const line = new THREE.Mesh(orbitGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(kind.tag).multiplyScalar(0.5), transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const line = new THREE.Mesh(orbitGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(kind.tag).multiplyScalar(0.5), transparent: true, opacity: 0.5, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     line.rotation.x = -Math.PI / 2;
     line.renderOrder = 59;
     orbit.add(line);
@@ -367,8 +373,8 @@ export function createWorlds(stage) {
     group.add(g);
     const [yaw, lift] = kind.sun.map((a) => (a * Math.PI) / 180);
     const day = new THREE.Vector3(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), -Math.cos(yaw) * Math.cos(lift));
-    return { g, globe, ring, orbit, line, day, moons: [], tag: kind.tag, turn: kind.turn, radius: 1 };
-  });
+    planets.push({ g, globe, ring, orbit, line, day, moons: [], tag: kind.tag, turn: kind.turn, radius: 1 });
+  }
 
   // a small thing somebody put there: lit by the sun, with a lamp round its middle
   const buoy = (hex, day) => new THREE.ShaderMaterial({
@@ -387,9 +393,8 @@ export function createWorlds(stage) {
       }`,
   });
 
-  const offCopy = onStageCopy((copy) => {
-    if (!copy.worlds) return;
-    copy.worlds.forEach((w, i) => {
+  const words = lettering(breath, ({ worlds = [] }) =>
+    worlds.map((w, i) => () => {
       const pl = planets[i];
       if (!pl || pl.names === w.items.join()) return;
       pl.names = w.items.join();
@@ -420,19 +425,20 @@ export function createWorlds(stage) {
           ctx.fillText(name, cw / 2, ch / 2 + 3, cw - 96);
         });
         const pivot = new THREE.Group();
-        const ball = new THREE.Mesh(moonGeo, buoy(pl.tag, pl.day));
+        const lamp = new THREE.Mesh(moonGeo, buoy(pl.tag, pl.day));
         // whether a name can be seen is decided by hand: a name cut in two by the
         // edge of a planet is worse than none
         const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: board.texture, transparent: true, depthWrite: false, depthTest: false }));
         label.center.set(0.5, -0.12);
         label.renderOrder = 66;
-        pivot.add(ball, label);
+        pivot.add(lamp, label);
         pl.orbit.add(pivot);
-        bins.push(ball.material);
-        return { pivot, ball, label, board, part, a: (k / w.items.length) * Math.PI * 2, x: 0, y: 0, w: 0, h: 0, far: 0, want: 0, on: 0 };
+        bins.push(lamp.material);
+        return { pivot, lamp, label, board, part, a: (k / w.items.length) * Math.PI * 2, x: 0, y: 0, w: 0, h: 0, far: 0, want: 0, on: 0 };
       });
-    });
-  });
+    })
+  );
+  await words.done;
 
   const at3 = new THREE.Vector3();
   const ray = new THREE.Vector3();
@@ -538,7 +544,7 @@ export function createWorlds(stage) {
           const hidden = m.far > mid ? 1 - ramp(miss, 0.99, 1.08) : 0;
           const s = (p.label / size) * Math.pow(m.far / 80, 0.62);
           m.label.scale.set(11.6 * s, 2.9 * s, 1);
-          m.ball.scale.setScalar(Math.pow(m.far / 80, 0.5) / size);
+          m.lamp.scale.setScalar(Math.pow(m.far / 80, 0.5) / size);
           // the plate on the screen: its middle, and half of each side
           m.pivot.getWorldPosition(at3).project(camera);
           const px = camera.projectionMatrix.elements;
@@ -563,7 +569,7 @@ export function createWorlds(stage) {
       });
     },
     dispose() {
-      offCopy();
+      words.off();
       bins.forEach((b) => b.dispose());
       worn.forEach((t) => t.dispose());
       planets.forEach((p) => p.globe.dispose());

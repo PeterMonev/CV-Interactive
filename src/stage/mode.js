@@ -9,18 +9,28 @@ import { prefersReducedMotion } from "../utils/motion.js";
 let still = null;
 const listeners = new Set();
 
+export const isCoarse = () => window.matchMedia("(pointer: coarse)").matches;
+export const isSmall = () => isCoarse() || window.innerWidth < 760;
+
+// Asking whether there is a graphics card is asking for one, and that takes
+// longer than anything else at the start. So the answer is kept: the scene is
+// drawn with the context that proved it could be.
+export const CONTEXT = { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" };
+let spare = null;
+
 function capable() {
   try {
-    const gl = document
-      .createElement("canvas")
-      .getContext("webgl2", { failIfMajorPerformanceCaveat: true });
-    if (!gl) return false;
-    const lose = gl.getExtension("WEBGL_lose_context");
-    if (lose) lose.loseContext();
-    return true;
+    spare = document.createElement("canvas").getContext("webgl2", { ...CONTEXT, failIfMajorPerformanceCaveat: true });
   } catch (err) {
-    return false;
+    spare = null;
   }
+  return !!spare;
+}
+
+export function takeContext() {
+  const gl = spare;
+  spare = null;
+  return gl && !gl.isContextLost() ? gl : null;
 }
 
 export function isStill() {

@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { surface, glow, extend } from "./surfaces.js";
 import { rooms, town, pane } from "./town.js";
 import { settle } from "./ship.js";
+import { sleep } from "./driver.js";
+import { onStageCopy } from "./copy.js";
 
 // The models from tools/blender, dressed. Each prop gets its own paint because
 // the grain has to be scaled to the size of the thing: a scratch on a satellite
@@ -23,7 +25,7 @@ const WHOLE = { gate: turned(6), spin: turned(6), wheel: turned(6), glass: turne
 
 // Every copy gets other numbers for its panels, or one would see the same patch
 // six times; a number of exactly a half is meant to stay.
-function whole(g, list) {
+async function whole(g, list, breath) {
   const { position, normal, color } = g.attributes;
   const from = g.index.array;
   const n = position.count;
@@ -31,11 +33,13 @@ function whole(g, list) {
   const to = new Float32Array(n * 3 * list.length);
   const mask = new Uint8Array(n * 4 * list.length);
   const index = new Uint32Array(from.length * list.length);
-  list.forEach(({ elements: e }, k) => {
+  for (let k = 0; k < list.length; k++) {
+    await breath();
+    const e = list[k].elements;
     for (let i = 0; i < n; i++) {
       const o = (k * n + i) * 3;
-      const [x, y, z] = [position.array[i * 3], position.array[i * 3 + 1], position.array[i * 3 + 2]];
-      const [u, v, w] = [normal.array[i * 3], normal.array[i * 3 + 1], normal.array[i * 3 + 2]];
+      const x = position.array[i * 3], y = position.array[i * 3 + 1], z = position.array[i * 3 + 2];
+      const u = normal.array[i * 3], v = normal.array[i * 3 + 1], w = normal.array[i * 3 + 2];
       at[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
       at[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
       at[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
@@ -50,7 +54,7 @@ function whole(g, list) {
       mask[c + 3] = 255;
     }
     for (let i = 0; i < from.length; i++) index[k * from.length + i] = from[i] + k * n;
-  });
+  }
   const out = new THREE.BufferGeometry();
   out.setAttribute("position", new THREE.BufferAttribute(at, 3));
   out.setAttribute("normal", new THREE.BufferAttribute(to, 3));
@@ -104,7 +108,8 @@ function beside(m, colour, on) {
   });
 }
 
-export function dress(gltf, grain, time, { small }) {
+// breath: whom to ask for time, as in pace.js
+export async function dress(gltf, grain, time, { breath }) {
   gltf.scene.updateMatrixWorld(true);
   const source = gltf.scene.getObjectByName("world") || gltf.scene;
   const parts = {};
@@ -113,8 +118,9 @@ export function dress(gltf, grain, time, { small }) {
     const meshes = [];
     child.traverse((o) => o.isMesh && meshes.push(o));
     for (const m of meshes) {
+      await breath();
       settle(m);
-      if (WHOLE[child.name]) m.geometry = whole(m.geometry, WHOLE[child.name]);
+      if (WHOLE[child.name]) m.geometry = await whole(m.geometry, WHOLE[child.name], breath);
       m.userData.slot = m.material.name;
       g.add(m);
     }
@@ -238,14 +244,45 @@ export function sign(w, h, draw) {
   return { texture, paint, canvas };
 }
 
+// the size at which it goes into that much room, and no larger than size
 export function fit(ctx, text, max, size, weight, family) {
-  let s = size;
-  do {
-    ctx.font = `${weight} ${s}px ${family}`;
-    if (ctx.measureText(text).width <= max) break;
-    s -= 1;
-  } while (s > 10);
+  ctx.font = `${weight} ${size}px ${family}`;
+  const wide = ctx.measureText(text).width;
+  if (wide <= max) return size;
+  const s = Math.max(10, Math.floor((size * max) / wide));
+  ctx.font = `${weight} ${s}px ${family}`;
   return s;
+}
+
+// A canvas does not wait for a typeface, it takes another one. These are the two
+// of the page, with the letters that are going to be needed.
+const faces = (text) => document.fonts && Promise.allSettled([`600 20px ${DISPLAY}`, `500 20px ${MONO}`].map((f) => document.fonts.load(f, text)));
+
+// Every sign out there is a picture somebody has to paint. jobs: given the words,
+// a list of what there is to paint; it is done one at a time, and all over again
+// when the words change.
+export function lettering(breath, jobs) {
+  let round = 0;
+  let first = null;
+  const off = onStageCopy((copy) => {
+    const mine = ++round;
+    const all = (async () => {
+      await Promise.race([faces(JSON.stringify(copy)), sleep(3000)]);
+      for (const paint of jobs(copy)) {
+        await breath();
+        if (mine !== round) return;
+        paint();
+      }
+    })();
+    first ||= all;
+  });
+  return {
+    done: first,
+    off() {
+      round++;
+      off();
+    },
+  };
 }
 
 export function wrap(ctx, text, max) {

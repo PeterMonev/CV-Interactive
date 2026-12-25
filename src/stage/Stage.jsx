@@ -4,12 +4,13 @@ import { CERT_DATA } from "../data/certificates.js";
 import { RADAR_DOMAINS } from "../data/skills.js";
 import { PROJECTS } from "../data/projects.js";
 import { useLang, useTx } from "../i18n/index.jsx";
-import { setStageApi, setStageCopy, setStageReady } from "./copy.js";
+import { setStageApi, setStageCopy } from "./copy.js";
 import { giveUp, useStill } from "./mode.js";
+import { begin, takeFirst } from "./early.js";
 
-// Mounts the world behind the page. Three.js and the models are fetched after
-// the text is already on screen; if there is no WebGL, or the visitor has asked
-// for less motion, the page simply keeps its still background.
+// Hangs the world behind the page. It has been in the making since before there
+// was a page; if there is no WebGL, or the visitor has asked for less motion,
+// there is a still picture instead.
 export function Stage({ play }) {
   const still = useStill();
   const tx = useTx();
@@ -35,12 +36,12 @@ export function Stage({ play }) {
 
 function Live({ play }) {
   const hold = useRef(null);
-  const api = useRef(null);
+  const scene = useRef(null);
   const wants = useRef(play);
 
   useEffect(() => {
     wants.current = play;
-    if (play && api.current) api.current.start();
+    if (play && scene.current && scene.current.api) scene.current.api.start();
   }, [play]);
 
   useEffect(() => {
@@ -50,10 +51,12 @@ function Live({ play }) {
     let tries = 0;
 
     const drop = () => {
-      const old = api.current;
-      api.current = null;
+      const old = scene.current;
+      scene.current = null;
       setStageApi(null);
-      if (old) old.dispose();
+      if (!old) return;
+      old.box.remove();
+      old.made.then((api) => api.dispose(), () => {});
     };
 
     const stop = () => {
@@ -61,29 +64,28 @@ function Live({ play }) {
       if (!dead) giveUp();
     };
 
-    const build = () =>
-      import("./engine.js")
-        .then(({ createStage }) => {
-          if (dead) return;
-          api.current = createStage(el, {
-            onProgress: setStageReady,
-            onReady: () => {
-              if (wants.current && api.current) api.current.start();
-            },
-            // A context is lost to a sleeping laptop, a driver update, or a
-            // phone that wanted the memory back. Three chances, then stop.
-            onLost: () => {
-              drop();
-              if (dead) return;
-              if (tries++ < 3) setTimeout(() => !dead && build(), 900 * tries);
-              else giveUp();
-            },
-            onBroken: stop,
-          });
-          setStageApi(api.current);
-        })
-        .catch(stop);
-    build();
+    // A context is lost to a sleeping laptop, a driver update, or a phone that
+    // wanted the memory back. Three chances, then stop.
+    const again = () => {
+      drop();
+      if (dead) return;
+      if (tries++ < 3) setTimeout(() => !dead && put(begin()), 900 * tries);
+      else giveUp();
+    };
+
+    const put = (next) => {
+      scene.current = next;
+      el.appendChild(next.box);
+      next.onBroken = stop;
+      next.onLost = again;
+      next.made.then((api) => {
+        if (scene.current !== next) return;
+        if (next.lost) return void again(); // before anybody was listening
+        setStageApi(api);
+        if (wants.current) api.start();
+      }, stop);
+    };
+    put(takeFirst() || begin());
 
     return () => {
       dead = true;
@@ -91,5 +93,5 @@ function Live({ play }) {
     };
   }, []);
 
-  return <div ref={hold} className="stage" aria-hidden="true" />;
+  return <div ref={hold} aria-hidden="true" />;
 }

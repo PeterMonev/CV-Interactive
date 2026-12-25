@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { compiled } from "./driver.js";
 
 // Everything between the scene and the screen.
 //
@@ -407,7 +408,7 @@ export function createPost(renderer, { samples = 4, levels = 6, edges = true } =
   function build() {
     const all = new THREE.Group();
     [down, up, grade, smooth].forEach((m) => m && all.add(new THREE.Mesh(tri.geometry, m)));
-    return renderer.compileAsync(all, cam);
+    return compiled(renderer, all, cam);
   }
 
   // the scene alone, for when only the driver is looking

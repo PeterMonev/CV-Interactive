@@ -3,9 +3,13 @@
 // the language; the stage only ever sees the finished strings.
 let copy = {};
 const listeners = new Set();
+let first;
+// resolves when there are any, which is when there is a page
+export const stageWords = new Promise((done) => (first = done));
 
 export function setStageCopy(patch) {
   copy = { ...copy, ...patch };
+  first();
   listeners.forEach((fn) => fn(copy));
 }
 export const getStageCopy = () => copy;
@@ -37,16 +41,16 @@ export function onStageTick(fn) {
 }
 export const stageAlive = () => performance.now() - last < 400;
 
-// How much of the scene has been put together, 0 to 1.
-let ready = 0;
+// Whether there is something to see yet.
+let ready = false;
 const waiting = new Set();
-export function setStageReady(k) {
-  ready = Math.max(ready, k);
-  waiting.forEach((fn) => fn(ready));
+export function setStageReady() {
+  ready = true;
+  waiting.forEach((fn) => fn());
 }
 export function onStageReady(fn) {
   waiting.add(fn);
-  fn(ready);
+  if (ready) fn();
   return () => waiting.delete(fn);
 }
 

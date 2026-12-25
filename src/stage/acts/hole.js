@@ -180,13 +180,13 @@ const FRAG = /* glsl */ `
   }
 `;
 
-export function createHole(stage) {
+export async function createHole(stage, props, breath) {
   const { renderer, small } = stage;
   const gas = bake(renderer, GAS, small ? 1024 : 2048, small ? 256 : 512, { wrapT: THREE.ClampToEdgeWrapping });
   const phase = new Float32Array(BANDS + 1);
   const uniforms = {
     ...heaven, ...stage.sky.hush,
-    tBend: { value: bend() }, tGas: { value: gas.texture },
+    tBend: { value: await bend(breath) }, tGas: { value: gas.texture },
     uEye: { value: new THREE.Vector3(0, 0, 30) }, uAxis: { value: new THREE.Vector3(0.2, 0.97, 0.1).normalize() },
     uPhase: { value: phase }, uCharge: { value: 0 }, uShow: { value: 1 }, uDim: { value: 1 },
   };

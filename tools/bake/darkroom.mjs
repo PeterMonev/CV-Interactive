@@ -1,4 +1,4 @@
-// Draws everything in public/sky: the nebula, the planets and their weather.
+// Draws everything in src/assets/sky: the nebula, the planets and their weather.
 // And the lettering on the ship, which needs the site to be running for its fonts.
 //
 //   node tools/bake/darkroom.mjs [name ...] [--out=DIR] [--scale=0.25]
@@ -21,7 +21,7 @@ const sharp = createRequire(pathToFileURL(`${process.env.PACK_MODULES || process
 const flags = process.argv.slice(2);
 const opt = Object.fromEntries(flags.filter((a) => a.startsWith("--")).map((a) => a.slice(2).split("=")));
 const scale = +(opt.scale || 1);
-const folder = opt.out || join(here, "../../public/sky");
+const folder = opt.out || join(here, "../../src/assets/sky");
 mkdirSync(folder, { recursive: true });
 
 // One picture for big screens and one of half the size for phones. Most are
@@ -91,7 +91,7 @@ const JOBS = {
     [["nebula.js"], { ...gas, w: 2048, h: 1024, lat: 90, step: 0.018, name: "whole" }],
   ], sky],
   marks: [[[["marks.js"], {}, process.env.SITE || "http://localhost:5173/"]], async ({ marks }) => {
-    const file = join(opt.out || join(here, "../../public/models"), "marks.webp");
+    const file = join(opt.out || join(here, "../../src/assets/models"), "marks.webp");
     await sharp(marks.raw, { raw: { width: marks.w, height: marks.h, channels: 1 } }).toColourspace("b-w").webp({ quality: 92, effort: 6 }).toFile(file);
   }],
   // how much of a star the gas in front of it lets through
