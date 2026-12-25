@@ -1,60 +1,85 @@
-# Peter Monev — Interactive 3D CV 🎸
+# Peter Monev — Interactive 3D CV 🚀
 
 **Live:** https://peter-monev-cv-interactive.vercel.app/
 
-![Peter Monev — Full-Stack Web Developer](public/og-image.jpg)
+[![The first screen: the ship over a planet at night](public/og-image.jpg)](https://peter-monev-cv-interactive.vercel.app/)
 
-![A tour of the site](docs/demo.gif)
+[![A flight through the site, from the first screen to the black hole](docs/tour.webp)](https://peter-monev-cv-interactive.vercel.app/)
 
-<sub>The tour was recorded from the running site. Every scene in it is WebGL,
-rendering live — the banding is the GIF format, which holds 256 colours, not
-the page.</sub>
+A CV you fly through. There is one ship and one camera, and the scroll wheel is
+the throttle. Built with React 18, Three.js and Vite, in English and Bulgarian.
 
-A CV you can walk around in. Seven WebGL scenes, a working terminal, and a
-command palette — built with React 18, Three.js and Vite, in English and
-Bulgarian.
-
-The interesting part is not that the scenes exist. It is what it takes to run
-seven of them on one page without the tab falling over.
+Nothing in the background is a video: all of it is drawn live, in the browser.
+And all of the text is ordinary HTML in front of it, so the CV can still be
+read, selected and searched like any other page.
 
 ---
 
-## The problem this repository is really about
+## The route
 
-A browser grants roughly **16 WebGL contexts per process**. This page wants
-seven, and a visitor with two tabs open wants fourteen. Go past the limit and
-the browser silently takes one back — the canvas turns white and never
-recovers on its own.
+| Section | Where that is |
+|---|---|
+| Home | Over a planet at night. The ship can be turned by hand and painted in five colours. |
+| About | The ship comes apart into what an application is made of: interface, API, business logic, database. |
+| Experience | One gate for every job, with the company and the dates written over it. |
+| Education | Down the axis of a turning space station. |
+| Certificates | Along the rings of a gas giant, where every certificate is a satellite. A click opens the original. |
+| Skills | Five planets, with the technologies going round them. |
+| Projects | The usual cards, and after them the same screenshots in lit frames that break into tiles as you fly through. |
+| Contact | A black hole. A message that has been sent leaves with the ship. |
 
-Three things keep that from happening.
+---
 
-**Scenes are built late.** `DeferredScene` mounts a scene only when it comes
-near the viewport, on two independent triggers — an `IntersectionObserver` and
-a rect check on scroll. Whichever fires first detaches the other, because a
-single point of failure here means a permanently blank section.
+## How it is built
 
-**Scenes stop when nobody is looking.** Each render loop is gated by its own
-observer, so a scene four screens away costs nothing.
+**One canvas and one number.** The first version of this site had a WebGL scene
+in every section, seven in all. A browser grants roughly 16 WebGL contexts and
+silently takes the oldest one back when there are more, so a page like that is
+one open tab away from going blank. Now there is a single canvas behind the
+whole page and a single number that says how far along the route it is. Every
+section is worth one unit of it. The scenes look only at that number and never
+at pixels, so a font that loads late or a change of language cannot leave
+anything in the wrong place. (`src/stage/timeline.js`)
 
-**A lost context is caught, not fatal.** `createRenderer` returns `null`
-instead of throwing — a throw inside an effect unmounts the React tree and
-takes the whole page with it. `guardContext` listens for `webglcontextlost`
-and rebuilds through a queue that spaces rebuilds apart, so five scenes losing
-their contexts at once do not fight each other for the first one back.
+**Nothing is built while the page is moving.** A shader that is compiled in the
+middle of a scroll is a freeze, and so is a texture that is uploaded there. So
+every place on the route is compiled, uploaded and drawn once where nobody can
+see it, behind the opening screen. What is not ready by then is finished only
+while the page stands still. (`src/stage/engine.js`)
 
-Every scene also sits behind an error boundary. The page degrades to text; it
-never degrades to blank.
+**Frame times decide the resolution.** There is no list of phone models. When
+too many frames are late the scene is drawn with a few pixels fewer, and it
+gets them back while everything is at rest.
+
+**The models are programs.** The ship, the gates, the station, the satellites,
+the rocks and the picture frames are Python scripts for Blender, in
+`tools/blender`. The ship is 117,000 triangles in 860 KB, everything else
+95,000 in 885 KB. Only one half of the ship is downloaded, and one slice of
+everything that is round.
+
+**Lacquer is a mirror.** The reflections on the hull are not looked up in a
+blurred picture of the surroundings. Every pixel works out what it sees: the
+nebula, the planet below, the gate that is going past, and a row of lamps that
+hangs nowhere else. (`src/stage/paint.js`)
+
+**The black hole bends light.** For every pixel, the ray of light that ends
+there is looked up in a table of paths through curved space, which the browser
+works out once at the start. The ring over the top of it is the far side of the
+disc, seen because its light was bent round to us. (`src/stage/bend.js`)
+
+**No photographs of space.** Stone and metal grain are drawn by the graphics
+card when the page opens. The nebula and the planets take it anywhere from
+twenty seconds to ten minutes each, so those are drawn ahead by `tools/bake`:
+5.4 MB for a computer, 1.7 MB for a phone.
+
+**The scene can fail without taking the page along.** A lost WebGL context is
+rebuilt up to three times. After that, or without WebGL, or for a visitor who
+has asked for less motion, there is a still picture. The text does not depend
+on any of it.
 
 ---
 
 ## Other things worth reading
-
-**Bloom over a transparent canvas** — `src/utils/bloom.js`.
-`UnrealBloomPass` does not carry the scene's alpha through its composite; it
-writes opaque pixels, which turns a transparent canvas into a solid rectangle
-covering the page behind it. The scene's alpha is saved before the pass and
-rebuilt after, so empty pixels become visible only in proportion to the light
-that actually spilled onto them.
 
 **The contact form sends from the browser** — `api/contact.js`.
 Web3Forms sit behind bot protection that answers a datacentre request with a
@@ -65,11 +90,15 @@ misconfigured rather than as the sender's fault, and the message goes through
 anyway — a contact form that silently eats mail is worse than one that lets a
 rare spam through.
 
-**Reveal animations cannot hide the page** — `src/hooks/useReveal.js`.
-Everything inside a `<Reveal>` starts invisible, so any failure to fire leaves
-a section blank forever. The hidden state lives inside the animation rather
-than as a resting style, and the observer has the same dual trigger the scenes
-use.
+**Reveal animations cannot hide the page** — `src/utils/seen.js`.
+Text that fades in starts out invisible, so if the trigger never fires the
+section stays blank forever, with no error to say why. There are two triggers:
+an `IntersectionObserver`, and a look at the page a few times a second while it
+is moving. Whichever comes first wins.
+
+**The lettering on the hull is geometry** — `src/stage/marks.js`.
+Every mark is cut out of the hull's own triangles, so it bends where the hull
+bends and breaks where a panel ends. All of it is printed from one 52 KB sheet.
 
 **One type scale** — `src/styles/global.css`.
 Twenty font sizes, ten of them crammed between 10.5 and 14.5px, are now nine
@@ -77,27 +106,22 @@ tokens on a ratio.
 
 ---
 
-## What is on the page
+## What else is on the page
 
-* **Seven WebGL scenes** — a hero wireframe with an interactive starfield, a
-  stat field, a timeline whose charge fills with scroll position, a
-  certificate cloud, a skills galaxy with real lighting, a hologram projector
-  that swaps in project screenshots, and a contact orb that reacts to what you
-  type into the form.
-* **A working terminal** — 16 commands: `about`, `experience`, `education`,
-  `skills`, `projects`, `certs`, `contact`, `cv`, `whoami`, `goto`, `open`,
-  `grep`, `help`, `clear`, `hire-me`, and `sudo`.
+* **A working terminal** — `about`, `boost`, `certs`, `clear`, `contact`, `cv`,
+  `education`, `experience`, `goto`, `grep`, `help`, `open`, `paint`,
+  `projects`, `roll`, `skills`, `whoami`, and one that is not listed.
 * **A command palette** — `Ctrl/Cmd + K`, with search across every section and
   credential.
 * **Two case studies** — how RehearsalHub and the instruments marketplace are
   each put together, written from the repositories rather than from memory.
-* **Two languages** — English and Bulgarian, switched without a reload.
-* **A custom cursor** that opens over anything clickable, gets out of the way
-  over text fields, and takes the colour of the section it is in.
+* **GitHub activity** — read from the contribution calendar by `api/github.js`.
+* **Two languages** — English and Bulgarian, switched without a reload. What is
+  written on the gates and the satellites changes with the page.
 * **Keyboard support** — a skip link, a focus trap in the palette, and no
   focusable element hidden behind an invisible face.
-* **Matrix rain** — a 2D canvas effect behind the About section, not WebGL, so
-  it costs no context.
+* **A custom cursor** that opens over anything clickable, gets out of the way
+  over text fields, and takes the colour of the section it is in.
 
 ---
 
@@ -107,12 +131,13 @@ tokens on a ratio.
 |---|---|
 | Framework | React 18.3 |
 | Build | Vite 5 |
-| 3D | Three.js 0.165 |
+| 3D | Three.js 0.165, with its own shaders |
+| Models | Blender 5.2, scripted in Python |
 | Animation | GSAP 3.15 |
 | Icons | lucide-react |
 | Analytics | @vercel/analytics |
-| Styling | one plain CSS file, `src/styles/global.css` |
-| Hosting | Vercel, with one serverless function in `api/` |
+| Styling | plain CSS, in `src/styles` |
+| Hosting | Vercel, with two serverless functions in `api/` |
 
 No UI library, no CSS framework, no state manager.
 
@@ -121,18 +146,27 @@ No UI library, no CSS framework, no state manager.
 ## Layout
 
 ```text
-api/            serverless: Turnstile verification
-public/         icons, social image
+api/            serverless: Turnstile verification, GitHub activity
+docs/           the moving picture in this file
+public/
+  models/       the packed models
+  sky/          the nebula and the planets
 src/
   components/
     chrome/     nav, cursor, command palette, boot screen, footer
-    sections/   one folder-level file per section, plus its 3D scene
-    ui/         Reveal, LazyMount, flip cards, shared pieces
+    sections/   one file per section
+    ui/         Reveal, the pinned passages, the paint bar, shared pieces
   data/         all copy and content, bilingual, no strings in components
-  hooks/        reveal, scene generation, Turnstile
+  hooks/        reveal, Turnstile, rebuilding a lost scene
   i18n/         the two dictionaries
-  styles/       global.css
-  utils/        motion, storage, small helpers
+  stage/        everything behind the page: engine, light, ship, planets
+    acts/       one file per place on the route
+  styles/       global.css for the page, stage.css for what lies behind it
+  utils/        small helpers
+tools/
+  blender/      the scripts the models come from
+  bake/         the programs that draw public/sky
+  pack.mjs      thins and compresses the models
 ```
 
 Content lives in `src/data`. Nothing user-facing is written inside a component.
@@ -149,9 +183,8 @@ npm run dev
 Then open http://localhost:5173.
 
 The 3D, the terminal and both languages work with no configuration. Only the
-contact form needs keys — copy `.env.example` to `.env` and fill in what you
-want to test. Without them the form still renders; it just has nowhere to
-send.
+contact form needs keys — copy `.env.example` to `.env.local` and fill in what
+you want to test. Without them the form opens the visitor's own mail client.
 
 ```bash
 npm run build
