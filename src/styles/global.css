@@ -1063,7 +1063,7 @@
       .contact-fg { position: relative; z-index: 1; }
 
       /* projects */
-      .filter-hint { text-align: center; font-size: var(--text-xs); color: var(--muted); margin: 18px 0 4px; }
+      .filter-hint { text-align: center; font-size: var(--text-xs); color: #cbd4ee; margin: 18px 0 4px; }
 
       .flip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; margin-top: 14px; perspective: 1600px; }
       /* One height for every card. The flagship used to be 300px against the

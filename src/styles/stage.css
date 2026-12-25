@@ -627,8 +627,9 @@
 .contact .contact-fg {
   width: min(680px, 54%);
 }
+/* two beside each other, where there is room for the words in both */
 .contact .contact-grid {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(max(210px, 50% - 9px), 1fr));
 }
 .contact .contact-grid > :first-child {
   grid-column: 1 / -1;
@@ -910,6 +911,17 @@
   }
   .contact .contact-grid > :first-child {
     grid-column: auto;
+  }
+  /* the address stays on one line, on all but the very smallest */
+  .contact .contact-card {
+    gap: 11px;
+    padding: 14px;
+  }
+  .contact .contact-actions {
+    gap: 4px;
+  }
+  .contact .contact-grid > :first-child .contact-value {
+    font-size: clamp(12px, 3.7vw, var(--text-sm));
   }
 }
 
