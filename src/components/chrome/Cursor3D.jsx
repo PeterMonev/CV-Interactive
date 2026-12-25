@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { tuneRenderer, guardContext, createRenderer, retryScene } from "../../utils/gfx.js";
+import { guardContext, createRenderer } from "../../utils/gfx.js";
 import { useSceneGeneration } from "../../hooks/useSceneGeneration.js";
 import { prefersReducedMotion } from "../../utils/motion.js";
 import { currentAccent } from "../../utils/cursorAccent.js";
@@ -44,7 +44,7 @@ export function Cursor3D() {
       camera.position.z = 3;
 
       renderer = createRenderer({ antialias: true, alpha: true });
-      if (!renderer) return;
+      if (!renderer) return undefined;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(size, size);
       while (container.firstChild) {
@@ -81,12 +81,11 @@ export function Cursor3D() {
     // you cannot aim at a word with a spinning solid.
     const CLICKABLE = 'a[href],button,[role="button"],summary,label[for],select,[tabindex="0"]';
     const TYPEABLE = 'input:not([type="button"]):not([type="submit"]),textarea,[contenteditable="true"]';
-    // The four scenes that turn when you hold and drag them. Nothing on a
-    // desktop says so except one line of text under some of them, so the
-    // cursor says it instead — by doing the thing itself. Over these it stops
-    // tumbling and turns steadily about the upright axis, which is the exact
-    // motion a drag produces.
-    const SPINNABLE = '.stats-3d,.cert-3d,.hologram-viewer,.galaxy-3d';
+    // The ship on the first screen turns when you hold and drag it. Two small
+    // words next to the paint say so, and the cursor says it better — by doing
+    // the thing itself. Over the ship it stops tumbling and turns steadily about
+    // the upright axis, which is the exact motion a drag produces.
+    const SPINNABLE = ".garage-grip";
 
     const IDLE_SPIN_X = 0.018;
     const IDLE_SPIN_Y = 0.024;
@@ -105,11 +104,10 @@ export function Cursor3D() {
 
       const el = e.target instanceof Element ? e.target : null;
       overText = !!(el && el.closest(TYPEABLE));
-      const clickable = !overText && !!(el && el.closest(CLICKABLE));
-
-      // clickable wins over spinnable: a real button sitting on top of a
-      // scene should read as a button, not as something to drag
-      const spinnable = !overText && !clickable && !!(el && el.closest(SPINNABLE));
+      // the ship can be reached with the keyboard too, which makes it look
+      // clickable to the list above; it is there to be turned
+      const spinnable = !overText && !!(el && el.closest(SPINNABLE));
+      const clickable = !overText && !spinnable && !!(el && el.closest(CLICKABLE));
 
       wrap.style.opacity = overText ? "0" : "1";
       targetScale = (clickable ? 1.55 : spinnable ? 1.3 : 1) * (pressed ? 0.75 : 1);

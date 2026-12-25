@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import * as THREE from "three";
-import { tuneRenderer, guardContext, createRenderer, retryScene } from "../../utils/gfx.js";
+import { guardContext, createRenderer } from "../../utils/gfx.js";
 import { useSceneGeneration } from "../../hooks/useSceneGeneration.js";
 import { ArrowUp } from "lucide-react";
 import { prefersReducedMotion, magneticMove, magneticLeave } from "../../utils/motion.js";
@@ -35,7 +35,11 @@ function ScrollTop3D({ onFail, visible }) {
       camera.position.z = 3;
 
       renderer = createRenderer({ antialias: true, alpha: true });
-      if (!renderer) return;
+      if (!renderer) {
+        // no WebGL here: a plain arrow is better than an empty circle
+        onFail();
+        return undefined;
+      }
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(42, 42);
       while (container.firstChild) {
@@ -56,7 +60,7 @@ function ScrollTop3D({ onFail, visible }) {
       shape = new THREE.LineSegments(edges, mat);
       scene.add(shape);
     } catch (err) {
-      if (onFail) onFail();
+      onFail();
       return undefined;
     }
 
