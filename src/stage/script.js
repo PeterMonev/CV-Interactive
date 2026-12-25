@@ -183,7 +183,7 @@ export function createScript(stage) {
   ]);
   const heading = track([
     [at("home"), [2.30, 0.02, 0.10]], [at("about"), [2.55, 0.05, 0.06]], [at("layers"), [2.75, 0.02, 0]], [at("job0"), [3.25, 0.08, -0.05]], [at("education"), [3.75, 0.04, 0]],
-    [at("certificates"), [4.35, 0.10, 0.06]], [at("skills"), [5.0, -0.05, 0]], [at("projects"), [5.9, 0.05, 0]], [at("hologram"), [6.6, 0, 0]], [at("contact"), [7.45, 0.10, 0.10]],
+    [at("certificates"), [4.35, 0.10, 0.06]], [at("skills"), [5.0, -0.05, 0]], [at("projects"), [5.9, 0.05, 0]], [at("hologram"), [6.6, 0, 0]], [at("contact"), [6.9, 0.10, 0.10]],
   ]);
   // the light everything after the first scene is lit by: yaw, pitch
   const lightFrom = track([
@@ -299,9 +299,11 @@ export function createScript(stage) {
         s[1] + Math.sin(time * 0.62) * 0.09 - ease * 1.6 + back * 4,
         s[2] - ease * 20 - leave * 340 + back * (12 - s[2])
       );
-      if (leave > 0) {
-        S.root.position.x = lerp(S.root.position.x, stage.holeAt ? stage.holeAt.x * 0.9 : 0, leave);
-        S.root.position.y = lerp(S.root.position.y, stage.holeAt ? stage.holeAt.y * 0.9 : 0, leave);
+      if (leave > 0 && stage.holeAt) {
+        // straight for the middle of it, on the line that runs there from the eye
+        const aim = ramp(since, 0.9, 2.1), far = S.root.position.z / stage.holeAt.z;
+        S.root.position.x = lerp(S.root.position.x, stage.holeAt.x * far, aim);
+        S.root.position.y = lerp(S.root.position.y, stage.holeAt.y * far, aim);
       }
       e.set(
         (s[4] + Math.sin(time * 0.47) * 0.9 - p.sy * 3.2) * DEG,
@@ -430,18 +432,21 @@ export function createScript(stage) {
       const k = ramp(t, at("hologram", 0.93), at("contact", 0.04));
       hole.mesh.visible = k > 0.002;
       if (hole.mesh.visible) {
-        const scale = tall ? 6.2 : 7.4;
+        // It is there from the first, only very small: space has to start to
+        // bend from nothing, or every star behind it is seen twice.
+        const scale = (tall ? 6.2 : 7.4) * Math.max(0.03, k);
         const at3 = (stage.holeAt = stage.holeAt || new THREE.Vector3());
         at3.set(tall ? 6 : 112, tall ? 96 : 44, HOLE_Z - d[2]);
         at3.z += warp * 150;
         hole.uniforms.uEye.value.copy(at3).multiplyScalar(-1 / scale).add(tmp.set(p.sx * 0.05, 0, 0));
-        // seen from a little above the plane, tipped towards the reader
-        const tip = (tall ? 0.16 : 0.13) + Math.sin(time * 0.07) * 0.02;
-        hole.uniforms.uAxis.value.set(-0.30, 1, tip + 0.06).normalize();
+        // seen from a little above the plane, however high it hangs
+        const tip = Math.tan(Math.atan2(at3.y, -at3.z) + (tall ? 0.155 : 0.115) + Math.sin(time * 0.07) * 0.02);
+        hole.uniforms.uAxis.value.set(-0.30, 1, tip).normalize();
         // on a phone the words end up in front of it, and it burns brighter than they do
-        hole.uniforms.uShow.value = k * (tall ? 1 - 0.55 * ramp(t, at("contact", 0.10), at("contact", 0.45)) : 1);
+        hole.uniforms.uDim.value = tall ? 1 - 0.68 * ramp(t, at("contact", 0.10), at("contact", 0.45)) : 1;
+        hole.uniforms.uShow.value = ramp(k, 0, 0.4);
         hole.uniforms.uCharge.value = charge;
-        hole.mesh.renderOrder = 52;
+        hole.update(dt);
       }
     }
 
@@ -457,6 +462,7 @@ export function createScript(stage) {
     sky.update({
       time, dt, camera, trail, tint: a, px: stage.px, sun,
       yaw: h[0], pitch: h[1], roll: h[2], sunGain: lit,
+      covered: !!hole && hole.mesh.visible && hole.uniforms.uShow.value >= 1,
       gas: gas(t) * lerp(0.35, 1, wake) * (1 - warp * 0.7) * (1 - hyper * 0.6),
       dustGain: (0.55 + push * 1.4 + warp * 4 + hyper * 3.6) * (1 - ramp(t, at("projects"), at("projects", 0.1)) * (1 - ramp(t, at("projects", 0.9), at("projects", 1))) * 0.5),
       starGain: lerp(0.4, 1, wake) * (1 - warp * 0.6), tintAmount: 0.05,

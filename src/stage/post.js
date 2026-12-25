@@ -104,6 +104,11 @@ const GRADE = /* glsl */ `
     return mix(c, vec3(np), g);
   }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float soft(vec2 p) {
+    vec2 i = floor(p), f = p - i;
+    f *= f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+  }
   // the picture may be smaller than the target it is in
   vec3 seen(vec2 p) { return texture2D(tScene, min(clamp(p, 0.0, 1.0) * uPart, uPart - 0.5 / uSize)).rgb; }
 
@@ -160,14 +165,17 @@ const GRADE = /* glsl */ `
     vec2 at = vUv;
     vec2 asp = vec2(uSize.x / uSize.y, 1.0);
     // a wave going out through space, and the picture bending as it passes
-    float wave = 0.0;
+    float front = 0.0, off = 0.0;
+    vec2 way = vec2(1.0, 0.0);
     if (uBurst.z > 0.0) {
       vec2 d = (vUv - uBurst.xy) * asp;
       float r = length(d) + 1e-4;
-      float front = pow(uBurst.z, 0.72) * 2.1;
-      float w = 0.018 + 0.085 * uBurst.z;
-      wave = exp(-pow((r - front) / w, 2.0)) * pow(1.0 - uBurst.z, 1.6);
-      at -= d / r / asp * wave * 0.055 * sign(r - front + w * 0.4);
+      way = d / r;
+      // no two sides of it run quite alike
+      front = pow(uBurst.z, 0.72) * 2.1 * (1.0 + 0.05 * (soft(way * 2.3 + 7.0) - 0.5));
+      off = r - front;
+      float x = off / (0.030 + 0.075 * uBurst.z);
+      at += way / asp * x * exp(-x * x) * pow(1.0 - uBurst.z, 1.4) * 0.085;
     }
     vec2 c = at - 0.5;
     float r2 = dot(c, c);
@@ -218,9 +226,21 @@ const GRADE = /* glsl */ `
     // the edge of a gate going past on every side
     col += uFlashTint * uRim * (0.012 + 1.05 * smoothstep(0.12, 0.52, r2));
     if (uBurst.z > 0.0) {
-      float r = length((vUv - uBurst.xy) * asp);
-      col += uFlashTint * wave * 0.9;
-      col += mix(uFlashTint, vec3(1.0), 0.4) * exp(-r * r * mix(90.0, 14.0, uBurst.z)) * pow(1.0 - uBurst.z, 5.0) * 2.4;
+      vec2 d = (vUv - uBurst.xy) * asp;
+      float r = length(d), left = 1.0 - uBurst.z;
+      float grain = soft(way * 4.0 + 3.0), hair = soft(way * 31.0 + 11.0) * soft(way * 9.0 + 5.0) * 1.3;
+      hair *= hair;
+      // the edge of it, thin and split into its colours, and what it drags along
+      vec3 e = (off - vec3(0.7, 0.0, -0.7) * (0.004 + 0.012 * uBurst.z)) / (0.0032 + 0.012 * uBurst.z);
+      col += mix(uFlashTint, vec3(1.0), 0.5) * exp(-e * e) * (0.25 + 1.3 * grain * grain) * pow(left, 1.4) * 1.5;
+      float behind = off < 0.0 ? exp(off / (0.05 + 0.20 * uBurst.z)) : 0.0;
+      col += uFlashTint * behind * (0.05 + 0.75 * hair) * pow(left, 1.7);
+      // the flash it began with: a white point, rays, and the line a lens draws
+      float flash = pow(left, 5.0) * smoothstep(0.0, 0.03, uBurst.z);
+      vec3 hot = mix(uFlashTint, vec3(1.0), 0.6);
+      col += hot * flash * (2.6 / (1.0 + r * r * 420.0) + 0.16 * exp(-r * 5.0));
+      col += mix(uFlashTint, vec3(1.0), 0.12) * flash * 2.2 * hair * exp(-r * 4.6);
+      col += uFlashTint * flash * exp(-abs(d.y) * 130.0) * exp(-abs(d.x) * 1.9) * 1.1;
     }
     col = neutral(max(col * uExposure * uFade, 0.0));
     col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), col));

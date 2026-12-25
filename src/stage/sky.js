@@ -317,6 +317,8 @@ export function createSky(renderer, wisps, { small }) {
   return {
     group,
     dome,
+    // for whoever draws stars of its own
+    hush: { uWords: stars.material.uniforms.uWords, uWordsOn: stars.material.uniforms.uWordsOn },
     setGas(texture) {
       heaven.hGas.value = texture;
     },
@@ -328,7 +330,9 @@ export function createSky(renderer, wisps, { small }) {
       stars.material.uniforms.uWords.value.copy(where);
       stars.material.uniforms.uWordsOn.value = Math.min(1, amount * 1.45);
     },
-    update({ time, dt, camera, trail, tint: accent, yaw, pitch, roll, gas, dustGain, starGain, px, tintAmount, sun, sunGain }) {
+    update({ time, dt, camera, trail, tint: accent, yaw, pitch, roll, gas, dustGain, starGain, px, tintAmount, sun, sunGain, covered }) {
+      // the hole paints the whole sky again, only bent
+      dome.visible = stars.visible = !covered;
       eul.set(pitch, yaw, roll, "YXZ");
       m4.makeRotationFromEuler(eul);
       turn.setFromMatrix4(m4);
