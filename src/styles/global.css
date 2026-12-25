@@ -619,6 +619,8 @@
         /* lighter than the accents themselves: the sky behind it is made of them */
         background: linear-gradient(90deg, #22e8ff, #ff6bd6, #b09bff, #22e8ff);
         background-size: 300% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+        /* the colour reaches as far as the box does, and the tails of д and з hang out of it */
+        padding-bottom: 0.24em; margin-bottom: -0.24em;
         animation: gradientShift 7s linear infinite;
       }
       @keyframes gradientShift { to { background-position: 300% center; } }
