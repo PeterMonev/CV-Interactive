@@ -118,6 +118,7 @@ function Orbit({ onList }) {
                   <p className="cert-name">{cert.name}</p>
                   <a
                     className="cert-open"
+                    aria-label={`${cert.name}, ${t("certificates.viewCredential")}`}
                     href={urlOf(cert)}
                     target="_blank"
                     rel="noreferrer"

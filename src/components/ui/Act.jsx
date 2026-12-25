@@ -69,8 +69,11 @@ export function Deck({ step, onReach, as: Tag = "div", className = "", children 
       {Children.toArray(children).map((child, i) =>
         cloneElement(child, {
           "data-at": i === step ? "on" : i < step ? "past" : "next",
-          // tabbing to a link in a panel that is not up yet brings it up
-          onFocusCapture: () => i !== step && onReach && onReach(i),
+          // Tabbing to a link in a panel that is not up yet brings it up. The
+          // browser scrolls to the link by itself first, and past it.
+          onFocusCapture: (e) => {
+            if (onReach && (i !== step || e.target.matches(":focus-visible"))) requestAnimationFrame(() => onReach(i));
+          },
         })
       )}
     </Tag>

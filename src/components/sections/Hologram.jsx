@@ -61,6 +61,7 @@ export function Hologram() {
                   </div>
                   <a
                     className="btn btn-primary"
+                    aria-label={`${p.name}, ${t("projects.viewLive")}`}
                     href={p.live}
                     target="_blank"
                     rel="noreferrer"
