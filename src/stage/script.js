@@ -159,21 +159,24 @@ export function createScript(stage) {
     [at("home"), 0.14], [at("home", 0.9), 0.7], [at("terminal", 0.3), 1.05], [at("about"), 0.5], [at("layers"), 0.05], [at("layers", 0.03), 0], [at("layers", 0.98), 0],
     [at("job0"), 0.75], [at("job2", 1), 0.8], [at("education", 0.4), 0.35], [cross("education", 0.4), 1.0], [at("certificates"), 0.7], [at("skills"), 0.6], [at("contact"), 0.30],
   ]);
-  // darkness behind the words: amount, where it starts to lift, where it is gone
+  // Darkness behind the words: amount, where it starts to lift, where it is gone.
+  // Words on a card bring their own, so where there are only cards it goes away
+  // and the scene has its colours back.
   const scrimWide = track([
     [at("home"), [0.70, 0.22, 0.66]], [at("home", 1), [0.50, 0.14, 0.64]], [at("terminal", 0.3), [0.10, 0.1, 0.6]], [cross("terminal", 0.3), [0.68, 1.2, 1.9]], [at("about", 1), [0.66, 1.0, 1.7]],
-    [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.38, 0.64]], [at("layers", 0.90), [0.95, 0.38, 0.64]], [at("layers", 1), [0.72, 0.20, 0.56]], [at("job0"), [0.70, 0.30, 0.66]], [at("job2", 1), [0.70, 0.30, 0.66]],
-    [at("education"), [0.72, 0.42, 0.86]], [at("education", 1), [0.72, 0.42, 0.86]], [at("certificates"), [0.40, 0.05, 0.46]], [at("certificates", 1), [0.40, 0.05, 0.46]],
-    [at("skills"), [0.62, 0.12, 0.50]], [at("skills", 1), [0.62, 0.12, 0.50]], [at("projects"), [0.66, 1.4, 2.2]], [at("projects", 1), [0.66, 1.4, 2.2]],
+    [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.38, 0.64]], [at("layers", 0.90), [0.95, 0.38, 0.64]], [at("layers", 1), [0.72, 0.20, 0.56]], [at("job0"), [0.70, 0.30, 0.66]], [at("job0", 0.55), [0.70, 0.30, 0.66]], [at("job0", 0.95), [0.30, 0.30, 0.66]], [at("job2", 1), [0.30, 0.30, 0.66]],
+    [at("education"), [0.72, 0.42, 0.86]], [at("education", 0.4), [0.72, 0.42, 0.86]], [at("education", 0.8), [0.35, 0.42, 0.86]], [at("education", 1), [0.35, 0.42, 0.86]], [at("certificates"), [0.40, 0.05, 0.46]], [at("certificates", 1), [0.40, 0.05, 0.46]],
+    [at("skills"), [0.62, 0.12, 0.50]], [at("skills", 1), [0.62, 0.12, 0.50]], [at("projects"), [0.66, 1.4, 2.2]], [at("projects", 0.3), [0.66, 1.4, 2.2]], [at("projects", 0.55), [0.36, 1.4, 2.2]], [at("projects", 1), [0.36, 1.4, 2.2]],
     [at("hologram"), [0.48, 0.02, 0.44]], [at("hologram", 1), [0.48, 0.02, 0.44]], [at("contact"), [0.78, 0.40, 0.84]],
   ]);
   // on a phone the words are at the bottom, so the direction is up
   const scrimTall = track([
     [at("home"), [0.55, 1.62, 1.30]], [at("terminal", 0.3), [0.2, 0.3, 0.8]], [cross("terminal", 0.4), [0.80, 2.2, 3.0]], [at("about", 1), [0.80, 2.2, 3.0]], [at("layers", 0.05), [0.62, 0.34, 0.56]], [at("layers", 0.22), [0.62, 0.34, 0.56]],
     [at("layers", 0.30), [0.88, 0.35, 0.50]], [at("layers", 0.90), [0.88, 0.35, 0.50]], [at("layers", 1), [0.62, 0.34, 0.56]],
-    [at("job0"), [0.70, 0.50, 0.72]], [at("job2", 1), [0.70, 0.50, 0.72]], [at("education"), [0.70, 0.70, 1.0]], [at("education", 1), [0.70, 0.70, 1.0]],
+    [at("job0"), [0.70, 0.50, 0.72]], [at("job0", 0.55), [0.70, 0.50, 0.72]], [at("job0", 0.9), [0.10, 0.50, 0.72]], [at("job2", 1), [0.10, 0.28, 0.50]], [cross("job2", 0.5), [0.66, 0.28, 0.50]],
+    [at("education", 0.1), [0.70, 0.70, 1.0]], [at("education", 0.3), [0.70, 0.70, 1.0]], [at("education", 0.6), [0.22, 0.70, 1.0]], [at("education", 1), [0.22, 0.70, 1.0]],
     [at("certificates"), [0.5, 0.18, 0.42]], [at("certificates", 1), [0.5, 0.18, 0.42]], [at("skills"), [0.60, 0.32, 0.56]], [at("skills", 1), [0.60, 0.32, 0.56]],
-    [at("projects"), [0.70, 2.2, 3.0]], [at("projects", 1), [0.70, 2.2, 3.0]], [at("hologram"), [0.55, 0.32, 0.56]], [at("hologram", 1), [0.55, 0.32, 0.56]],
+    [at("projects"), [0.70, 2.2, 3.0]], [at("projects", 0.25), [0.70, 2.2, 3.0]], [at("projects", 0.45), [0.36, 2.2, 3.0]], [at("projects", 1), [0.36, 2.2, 3.0]], [at("hologram"), [0.55, 0.32, 0.56]], [at("hologram", 1), [0.55, 0.32, 0.56]],
     // the black hole first; when the words get up to it, it steps back
     [at("contact", 0.04), [0.62, 0.34, 0.60]], [at("contact", 0.30), [0.74, 1.1, 1.7]], [at("contact", 1), [0.74, 1.1, 1.7]],
   ]);
