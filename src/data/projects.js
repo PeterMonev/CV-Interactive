@@ -1,18 +1,4 @@
-import {
-  PROJECT_IMG_MUSIC_SHOP,
-  PROJECT_IMG_BOUTIQUE,
-  PROJECT_IMG_CALCULATOR,
-  PROJECT_IMG_REHEARSALHUB,
-  PROJECT_IMG_MUSIC_CATALOG,
-  PROJECT_IMG_MUSIC_LOGIN,
-  PROJECT_IMG_BOUTIQUE_2,
-  PROJECT_IMG_BOUTIQUE_HEADER,
-  PROJECT_IMG_REHEARSAL_SONGS,
-  PROJECT_IMG_REHEARSAL_BAND,
-  PROJECT_IMG_CV_HERO,
-  PROJECT_IMG_CV_GALAXY,
-  PROJECT_IMG_CV_CERTIFICATES,
-} from "./projectImages.js";
+import { PROJECT_IMAGES } from "./projectImages.js";
 
 export const PROJECTS = [
   {
@@ -29,7 +15,7 @@ export const PROJECTS = [
     stack: ["C#", "ASP.NET Core 8", "EF Core 8", "PostgreSQL", "SignalR", "xUnit"],
     live: "https://rehearsalshub.onrender.com",
     featured: true,
-    images: [PROJECT_IMG_REHEARSALHUB, PROJECT_IMG_REHEARSAL_SONGS, PROJECT_IMG_REHEARSAL_BAND],
+    images: PROJECT_IMAGES.rehearsalhub,
   },
   {
     name: "CV-Portfolio-Interactive",
@@ -46,7 +32,7 @@ export const PROJECTS = [
     stack: ["React", "Three.js", "GSAP", "Vite"],
     live: "https://github.com/PeterMonev/CV-Interactive",
     featured: false,
-    images: [PROJECT_IMG_CV_HERO, PROJECT_IMG_CV_GALAXY, PROJECT_IMG_CV_CERTIFICATES],
+    images: PROJECT_IMAGES.cv,
   },
   {
     name: "Music Instruments Shop",
@@ -58,7 +44,7 @@ export const PROJECTS = [
     },
     stack: ["React", "Node.js", "Express", "MongoDB"],
     live: "https://music-intruments-shop-client.onrender.com/",
-    images: [PROJECT_IMG_MUSIC_SHOP, PROJECT_IMG_MUSIC_CATALOG, PROJECT_IMG_MUSIC_LOGIN],
+    images: PROJECT_IMAGES.music,
   },
   {
     name: "Boutique Shop PLP",
@@ -70,7 +56,7 @@ export const PROJECTS = [
     },
     stack: ["JavaScript", "HTML", "CSS", "JSON"],
     live: "https://boutique-shop-plp-project.netlify.app/",
-    images: [PROJECT_IMG_BOUTIQUE, PROJECT_IMG_BOUTIQUE_2, PROJECT_IMG_BOUTIQUE_HEADER],
+    images: PROJECT_IMAGES.boutique,
   },
   {
     name: "Simple Calculator",
@@ -82,7 +68,7 @@ export const PROJECTS = [
     },
     stack: ["React", "CSS"],
     live: "https://react-calculator-pm.onrender.com/",
-    images: [PROJECT_IMG_CALCULATOR],
+    images: PROJECT_IMAGES.calculator,
   },
 ];
 

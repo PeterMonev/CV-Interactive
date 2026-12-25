@@ -3,17 +3,19 @@ import { SCREENS, SCREEN_AHEAD, screenStop } from "../route.js";
 import { onStageCopy } from "../copy.js";
 import { ramp, clamp } from "../timeline.js";
 import { picture } from "../picture.js";
+import { sign, fit, DISPLAY } from "../props.js";
 
 // Projects, beamed. Every screen is a few thousand tiles of a real screenshot:
 // they fly in from behind the camera, lock into a picture, and come apart again
-// as the visitor goes through it.
+// as the visitor goes through it. It hangs the way a painting does, with a lamp
+// over it and a plate with its name under it.
 
 const W = 16;
 const H = 9;
 
 const VERT = /* glsl */ `
   attribute vec4 aCell;   // u, v, random, random
-  varying vec2 vUv; varying float vGlow; varying float vEdge; varying vec2 vC;
+  varying vec2 vUv; varying float vGlow; varying float vEdge; varying vec2 vC; varying vec3 vBack;
   uniform float uIn, uOut, uTime; uniform vec2 uGrid;
   vec3 turn(vec3 p, vec3 ax, float a) { float c = cos(a); return p * c + cross(ax, p) * sin(a) + ax * dot(ax, p) * (1.0 - c); }
   void main() {
@@ -38,12 +40,15 @@ const VERT = /* glsl */ `
     q = turn(q, ax, loose * (5.0 + aCell.z * 7.0));
     vGlow = clamp(loose * 1.4, 0.0, 1.0);
     vEdge = smoothstep(0.0, 0.10, a) * (1.0 - smoothstep(0.55, 1.0, b));
+    mat3 m = mat3(modelViewMatrix);
+    vec3 eye = -(modelViewMatrix[3].xyz * m) / dot(m[0], m[0]);
+    vBack = reflect(home + vec3((uv - 0.5) * cell * vec2(${W.toFixed(1)}, ${H.toFixed(1)}), 0.0) - eye, vec3(0.0, 0.0, 1.0));
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p + q, 1.0);
   }
 `;
 
 const FRAG = /* glsl */ `
-  varying vec2 vUv; varying float vGlow; varying float vEdge; varying vec2 vC;
+  varying vec2 vUv; varying float vGlow; varying float vEdge; varying vec2 vC; varying vec3 vBack;
   uniform sampler2D tA, tB; uniform float uMix, uTime, uHas; uniform vec3 uTone; uniform vec2 uCoverA, uCoverB;
   vec3 shot(sampler2D t, vec2 c) { return texture2D(t, (vUv - vec2(0.5, 1.0)) * c + vec2(0.5, 1.0)).rgb; }
   void main() {
@@ -56,12 +61,19 @@ const FRAG = /* glsl */ `
     c *= 0.94 - 0.42 * smoothstep(0.35, 1.0, pap);
     float line = exp(-pow((1.0 - vUv.y - (uMix * 1.24 - 0.07)) * 60.0, 2.0)) * step(0.004, uMix) * step(uMix, 0.996);
     c += uTone * line * 2.4;
-    float scan = 0.955 + 0.045 * sin(vUv.y * 720.0 - uTime * 5.0);
     float sweep = exp(-pow((fract(uTime * 0.09) * 1.5 - 0.2 - vUv.y) * 14.0, 2.0));
-    c *= scan;
     c += uTone * sweep * 0.07;
     vec2 e = min(vUv, 1.0 - vUv);
-    c += uTone * (exp(-min(e.x * 1.78, e.y) * 90.0)) * 1.1;
+    c += uTone * (exp(-min(e.x * 1.78, e.y) * 110.0)) * 0.45;
+    // the lamp over it
+    vec2 q = vec2(max(abs(vUv.x - 0.5) * ${W.toFixed(1)} - 2.7, 0.0), (1.0 - vUv.y) * ${H.toFixed(1)} + 1.0);
+    c = c * (0.82 + 0.72 / (1.0 + dot(q, q) * 0.22)) + vec3(0.80, 0.90, 1.0) * 0.035 / (1.0 + dot(q, q) * 0.5);
+    // and the glass in front of it, with two long windows of some studio in it
+    vec3 r = normalize(vBack);
+    float s = r.x * 1.35 + r.y * 0.62;
+    float pane = smoothstep(0.02, 0.05, s) * smoothstep(0.23, 0.19, s) + 0.6 * smoothstep(0.255, 0.27, s) * smoothstep(0.32, 0.30, s);
+    float slant = 1.0 - clamp(r.z, 0.0, 1.0);
+    c += vec3(0.78, 0.88, 1.0) * pane * (0.030 + 0.5 * slant * slant);
     vec3 loose = c * 0.8 + uTone * (1.1 + 1.6 * smoothstep(0.32, 0.5, max(abs(vC.x - 0.5), abs(vC.y - 0.5))));
     c = mix(c, loose, vGlow);
     gl_FragColor = vec4(mix(uTone * 0.35, c, uHas), vEdge);
@@ -104,7 +116,16 @@ export function createScreens(stage, props) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     mesh.renderOrder = 62;
-    const frame = props.clone("frame", true);
+    const lights = [TONES[i], 0xff3ec9, 0x4dffcf];
+    const on = { value: 0 };
+    const frame = props.clone("frame", { lights, on });
+    const hang = props.clone("hang", { lights, on });
+    const plate = sign(small ? 600 : 1200, small ? 80 : 160, () => {});
+    const name = new THREE.Mesh(new THREE.PlaneGeometry(5.7, 0.76), new THREE.MeshBasicMaterial({ map: plate.texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    name.position.set(0, -5.67, 0.058);
+    name.renderOrder = 63;
+    const rig = new THREE.Group();
+    rig.add(frame, hang, name);
     // what the projector throws on the dust in front of it
     const beam = new THREE.Mesh(
       new THREE.PlaneGeometry(W * 2.1, H * 2.3),
@@ -118,13 +139,29 @@ export function createScreens(stage, props) {
     );
     beam.position.z = -0.35;
     beam.renderOrder = 61;
-    g.add(beam, mesh, frame);
+    g.add(beam, mesh, rig);
     group.add(g);
-    return { g, mat, frame, beam, tex: [], index: 0, mix: 0, hold: 0 };
+    return { g, mat, rig, on, shows: [frame.userData.show, hang.userData.show], plate, name, beam, tex: [], index: 0, mix: 0, hold: 0 };
   });
 
   const offCopy = onStageCopy((copy) => {
     if (copy.shots) shots = copy.shots;
+    if (copy.works)
+      screens.forEach(({ plate }, i) => {
+        const { canvas, texture } = plate;
+        const c = canvas.getContext("2d");
+        const [w, h] = [canvas.width, canvas.height];
+        c.clearRect(0, 0, w, h);
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillStyle = "#eef3ff";
+        c.letterSpacing = `${h * 0.012}px`;
+        fit(c, copy.works[i], w * 0.88, h * 0.56, 600, DISPLAY);
+        c.fillText(copy.works[i], w / 2, h * 0.47);
+        c.fillStyle = `#${new THREE.Color(TONES[i]).getHexString()}`;
+        c.fillRect(w * 0.42, h * 0.87, w * 0.16, h * 0.03);
+        texture.needsUpdate = true;
+      });
   });
 
   function cover(texture, out) {
@@ -185,9 +222,9 @@ export function createScreens(stage, props) {
         size = Math.min(1.04, ((r - l) * half) / (W + 1.1));
       }
       screens.forEach((s, k) => {
-        s.g.position.set(x, route.tall ? 3.6 : 0.3, screenStop(k) - SCREEN_AHEAD);
+        s.home = [x, route.tall ? 3.6 : 0.3, route.tall ? 0 : -0.16];
+        s.g.position.z = screenStop(k) - SCREEN_AHEAD;
         s.g.scale.setScalar(size);
-        s.g.rotation.y = route.tall ? 0 : -0.16;
       });
     },
     update(time, dt, z) {
@@ -195,19 +232,28 @@ export function createScreens(stage, props) {
         const d = z - (screenStop(k) - SCREEN_AHEAD);
         s.g.visible = d > -16 && d < 130;
         if (!s.g.visible) return;
-        s.frame.userData.show.value = ramp(d, 122, 88) * ramp(d, -8, 2);
+        const show = ramp(d, 122, 88) * ramp(d, -8, 2);
+        s.shows.forEach((v) => (v.value = show));
         const u = s.mat.uniforms;
         u.uIn.value = clamp((104 - d) / 74);
         // It starts to give way as the ship closes in and is still coming apart
         // when the ship is through: over in the last few metres it was one
         // notch of the wheel from whole to gone.
-        u.uOut.value = clamp((17.5 - d) / 22);
+        u.uOut.value = clamp((14.5 - d) / 19);
         if (s.tex[0]) u.uHas.value += (1 - u.uHas.value) * Math.min(1, dt * 4);
+        // It hangs beside the words about it, and by the time the ship is there it
+        // has moved in front of the ship: the way on is through the middle of it.
+        const aside = 1 - ramp(d, 16, 5);
+        s.g.position.x = s.home[0] * aside;
+        s.g.position.y = s.home[1] * aside;
+        s.g.rotation.y = s.home[2] * aside;
         const there = ramp(d, 60, 34);
         s.beam.material.uniforms.uOn.value = there * (1 - u.uOut.value);
+        s.on.value = (0.25 + 0.75 * there) * (1 - u.uOut.value * 0.8);
+        s.name.material.color.setScalar(1.15 * there * show);
         const k2 = 1 + (1 - ramp(d, 84, 44)) * 0.7 + u.uOut.value ** 2 * 1.3;
-        s.frame.scale.set(k2, k2, 1);
-        s.frame.position.z = (1 - there) * -4;
+        s.rig.scale.set(k2, k2, 1);
+        s.rig.position.z = (1 - there) * -4;
         s.g.rotation.z = Math.sin(time * 0.3 + k) * 0.006;
         // leaf through the other pages of the project while it is being read
         const n = s.tex.filter(Boolean).length;
@@ -240,6 +286,9 @@ export function createScreens(stage, props) {
       blank.dispose();
       screens.forEach((s) => {
         s.mat.dispose();
+        s.plate.texture.dispose();
+        s.name.geometry.dispose();
+        s.name.material.dispose();
         s.beam.geometry.dispose();
         s.beam.material.dispose();
         s.tex.forEach((t) => t && t.dispose());

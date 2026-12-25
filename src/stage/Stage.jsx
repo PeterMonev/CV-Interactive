@@ -26,6 +26,7 @@ export function Stage({ play }) {
       })),
       worlds: RADAR_DOMAINS.map((d) => ({ items: d.items })),
       shots: PROJECTS.map((p) => p.images),
+      works: PROJECTS.map((p) => p.name),
     });
   }, [t, tx]);
 

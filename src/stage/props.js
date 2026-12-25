@@ -12,13 +12,14 @@ const along = (n, step) => Array.from({ length: n }, (_, k) => new THREE.Matrix4
 const over = [new THREE.Matrix4(), new THREE.Matrix4().makeRotationX(Math.PI)];
 const each = (a, b) => a.flatMap((m) => b.map((q) => m.clone().multiply(q)));
 
-// What goes round is sent as one slice, and put together again here.
 // What hides the rest is painted first, so that nothing is worked out for a pixel
 // that is going to be painted over: seen from inside, the way through hides the
 // hub, and the hub hides the wheel. The ship is before all of them, at 0.
 const FIRST = { tunnel: 3, hub: 4, wheel: 5 };
 const LAST = { rooms: 0.1, dark: 0.2, ceramic: 0.2, black: 0.4, town: 0.4 };
-const WHOLE = { gate: turned(6), spin: turned(6), wheel: turned(6), glass: turned(6), hub: each(over, turned(4)), tunnel: each(along(4, -6), turned(2)) };
+
+// What goes round is sent as one slice, and put together again here.
+const WHOLE = { gate: turned(6), spin: turned(6), wheel: turned(6), glass: turned(6), hub: each(over, turned(4)), tunnel: each(along(4, -6), turned(2)), frame: turned(2) };
 
 // Every copy gets other numbers for its panels, or one would see the same patch
 // six times; a number of exactly a half is meant to stay.
@@ -86,6 +87,23 @@ function spill(m, rings, colours, period = 0) {
   });
 }
 
+// The frame of a project is lit by the picture in it and by the lamp over it.
+function beside(m, colour, on) {
+  return extend(m, "beside", {
+    uniforms: { uPage: { value: new THREE.Color(colour) }, uOn: on },
+    declare: "uniform vec3 uPage; uniform float uOn;",
+    light: /* glsl */ `
+      {
+        vec3 ln = normalize(vLocalN);
+        vec3 a = vec3(clamp(vLocal.xy, vec2(-7.3, -3.8), vec2(7.3, 3.8)) - vLocal.xy, -vLocal.z);
+        vec3 b = vec3(clamp(vLocal.x, -2.7, 2.7), 5.36, 1.02) - vLocal;
+        float page = max(dot(ln, normalize(a)), 0.0) / (0.45 + dot(a, a) * 0.55), lamp = max(dot(ln, normalize(b)), 0.0) / (0.06 + dot(b, b));
+        totalEmissiveRadiance += (mix(uPage, vec3(0.9), 0.35) * page + vec3(0.86, 0.94, 1.0) * lamp * 1.1) * uOn * (0.06 + diffuseColor.rgb) * mAO;
+      }
+    `,
+  });
+}
+
 export function dress(gltf, grain, time, { small }) {
   gltf.scene.updateMatrixWorld(true);
   const source = gltf.scene.getObjectByName("world") || gltf.scene;
@@ -116,14 +134,15 @@ export function dress(gltf, grain, time, { small }) {
     glass: station,
     hub: { ...station, scale: 0.16, detail: 0.5, round: 13, turns: 2, rings: [[8.19, 14.1, 0.40, 0], [8.19, -14.1, 0.40, 0], [15.05, 1.55, 0.26, 0], [15.05, -1.55, 0.26, 0], [7.16, 12.46, 0.4, 1], [7.16, -12.46, 0.4, 1]] },
     tunnel: { ...station, scale: 0.22, detail: 0.8, round: 7.2, turns: -1, period: 6, rings: [[7.10, 0.46, 0.55, 1], [7.10, 3.46, 0.55, 0], [7.10, -2.54, 0.55, 0], [7.10, -5.54, 0.55, 1]] },
-    frame: { scale: 0.4, detail: 1.2, fog: 0.0040 },
+    frame: { scale: 0.5, fog: 0.0040, coat: 0.8, white: 0xd9deee, on: { value: 1 } },
+    hang: { as: "frame", scale: 0.5, fog: 0.0040, coat: 0.8, on: { value: 1 } },
   };
   const shows = {};
   const bin = [];
   // Paint is mixed when something asks for it: not every prop has every slot.
-  function set(name, { as = name, scale = 0.4, detail = 0, round = 0, fog = 0, glowGain = 1, pulse = 0.5, coat = 0, white = 0xaeb8d2, lights = LIGHTS, rings = null, period = 0, turns = 0 }, show = (shows[as] ||= { value: 1 })) {
+  function set(name, { as = name, scale = 0.4, detail = 0, round = 0, fog = 0, glowGain = 1, pulse = 0.5, coat = 0, white = 0xaeb8d2, lights = LIGHTS, rings = null, period = 0, turns = 0, on = null }, show = (shows[as] ||= { value: 1 })) {
     const o = { scale, detail, round, fog, occlusion: 0.9, show };
-    const lit = (m) => (rings ? spill(m, rings, lights, period) : m);
+    const lit = (m) => (rings ? spill(m, rings, lights, period) : on ? beside(m, lights[0], on) : m);
     const shop = {
       hull: () => lit(surface(grain, { ...o, color: white, roughness: 0.42, wear: 0.4, grime: 0.55, clearcoat: coat, clearcoatRoughness: 0.08 })),
       dark: () => lit(surface(grain, { ...o, color: 0x1d2338, roughness: 0.46, metalness: 0.6, wear: 0.8, grime: 0.5 })),

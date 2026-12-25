@@ -11,7 +11,12 @@ import { useLang, useTx } from "../../i18n/index.jsx";
 
 const COUNT = PROJECTS.length;
 const ACCENTS = ["#ff3ec9", "#00e5ff", "#8b5cf6", "#5eead4", "#ff3ec9"];
-const stepAt = (p) => Math.min(COUNT - 1, Math.floor(p * COUNT));
+// The words leave together with the picture they are about, so that nothing
+// flies across them: half a step is the moment between two projects.
+const stepAt = (p) => {
+  const k = Math.min(COUNT - 1, Math.floor(p * COUNT));
+  return p * COUNT - k > 0.7 ? k + 0.5 : k;
+};
 
 // The projects again, this time at the size of a building. Each screen puts
 // itself together out of the dark and is flown through on the way to the next.
@@ -72,7 +77,7 @@ export function Hologram() {
                 <button
                   key={p.name}
                   type="button"
-                  className={`rail-stop ${step === i ? "rail-on" : ""} ${step > i ? "rail-past" : ""}`}
+                  className={`rail-stop ${Math.floor(step) === i ? "rail-on" : ""} ${step >= i + 1 ? "rail-past" : ""}`}
                   style={{ "--accent": ACCENTS[i % ACCENTS.length] }}
                   onClick={() => go(stop(i, COUNT))}
                 >
