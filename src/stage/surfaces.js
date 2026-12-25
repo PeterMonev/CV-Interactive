@@ -240,9 +240,14 @@ export function extend(m, key, { uniforms = {}, vertexDeclare = "", vertex = "",
 // Lit strips. The pulse runs along the hull from the cockpit to the engines,
 // the way a request would. turns: on a ring it runs round instead, so many at a
 // time; -1 is along the axis, but away from whoever is coming.
-export function glow(hex, gain, { pulse = 0, time, show = { value: 1 }, turns = 0 }) {
+// tubes: rings that get looked at closely. How far out they are, how far along,
+// and half their width both ways; every: they come again and again that far on.
+// Those are gas in a glass: white in the middle, and the colour towards the edge.
+export function glow(hex, gain, { pulse = 0, time, show = { value: 1 }, turns = 0, tubes = null, every = 1e4 }) {
   const m = new THREE.ShaderMaterial({
+    defines: tubes ? { TUBES: tubes.length } : {},
     uniforms: {
+      ...(tubes && { uTubes: { value: tubes.map((t) => new THREE.Vector4(...t)) }, uEvery: { value: every } }),
       uColor: { value: new THREE.Color(hex) },
       uGain: { value: gain },
       uTime: time,
@@ -268,11 +273,24 @@ export function glow(hex, gain, { pulse = 0, time, show = { value: 1 }, turns = 
       varying float vS; varying vec2 vS2; varying vec3 vSeen;
       uniform vec3 uColor;
       uniform float uGain, uTime, uPulse, uShow, uTurns;
+      #ifdef TUBES
+        uniform vec4 uTubes[TUBES]; uniform float uEvery;
+      #endif
       ${HEAVEN}
       void main() {
         float w = fract((uTurns > 0.0 ? atan(vS2.y, vS2.x) * 0.15915494 * uTurns : vS * (uTurns < 0.0 ? -0.0833333 : 0.16)) - uTime * 0.42);
         float p = pow(w, 14.0) * 5.0 + pow(w, 60.0) * 9.0;
         gl_FragColor = vec4(uColor * uGain * (1.0 + p * uPulse), 1.0);
+        #ifdef TUBES
+          vec2 at = vec2(length(vS2), uEvery < 1e3 ? vS : abs(vS));
+          for (int i = 0; i < TUBES; i++) {
+            vec2 q = at - uTubes[i].xy;
+            q = abs(vec2(q.x, mod(q.y + uEvery * 0.5, uEvery) - uEvery * 0.5)) / uTubes[i].zw;
+            if (max(q.x, q.y) > 1.2) continue;
+            float hot = 1.0 - smoothstep(0.0, 0.92, min(q.x, q.y));
+            gl_FragColor.rgb = gl_FragColor.rgb * (0.42 + 0.75 * hot) + mix(uColor, vec3(1.0), 0.72) * hot * hot * uGain * 0.95;
+          }
+        #endif
         gl_FragColor.rgb = arrive(gl_FragColor.rgb, vSeen, uShow);
       }
     `,

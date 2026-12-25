@@ -138,15 +138,15 @@ export async function dress(gltf, grain, time, { breath }) {
     spin: { ...gate, turns: 2 },
     wheel: { ...station, detail: 0.32, round: 46, turns: 6, rings: [[43.97, 5.34, 0.30, 0], [43.97, -5.34, 0.30, 0], [47.16, 5.44, 0.34, 1], [47.16, -5.44, 0.34, 1], [50.30, 0, 0.30, 0]] },
     glass: station,
-    hub: { ...station, scale: 0.16, detail: 0.5, round: 13, turns: 2, rings: [[8.19, 14.1, 0.40, 0], [8.19, -14.1, 0.40, 0], [15.05, 1.55, 0.26, 0], [15.05, -1.55, 0.26, 0], [7.16, 12.46, 0.4, 1], [7.16, -12.46, 0.4, 1]] },
-    tunnel: { ...station, scale: 0.22, detail: 0.8, round: 7.2, turns: -1, period: 6, rings: [[7.10, 0.46, 0.55, 1], [7.10, 3.46, 0.55, 0], [7.10, -2.54, 0.55, 0], [7.10, -5.54, 0.55, 1]] },
+    hub: { ...station, scale: 0.16, detail: 0.5, round: 13, turns: 2, rings: [[8.19, 14.1, 0.40, 0], [8.19, -14.1, 0.40, 0], [15.05, 1.55, 0.26, 0], [15.05, -1.55, 0.26, 0], [7.16, 12.46, 0.4, 1], [7.16, -12.46, 0.4, 1]], tubes: [[8.19, 13.89, 0.07, 0.09], [14.865, 1.55, 0.065, 0.05], [7.16, 12.415, 0.075, 0.05], [6.965, 12.285, 0.03, 0.05]] },
+    tunnel: { ...station, scale: 0.22, detail: 0.8, round: 7.2, turns: -1, period: 6, rings: [[7.10, 0.46, 0.55, 1], [7.10, 3.46, 0.55, 0], [7.10, -2.54, 0.55, 0], [7.10, -5.54, 0.55, 1]], tubes: [[7.16, 0.4, 0.075, 0.05], [6.965, 0.27, 0.03, 0.05]], every: 3 },
     frame: { scale: 0.5, fog: 0.0040, coat: 0.8, white: 0xd9deee, on: { value: 1 } },
     hang: { as: "frame", scale: 0.5, fog: 0.0040, coat: 0.8, on: { value: 1 } },
   };
   const shows = {};
   const bin = [];
   // Paint is mixed when something asks for it: not every prop has every slot.
-  function set(name, { as = name, scale = 0.4, detail = 0, round = 0, fog = 0, glowGain = 1, pulse = 0.5, coat = 0, white = 0xaeb8d2, lights = LIGHTS, rings = null, period = 0, turns = 0, on = null }, show = (shows[as] ||= { value: 1 })) {
+  function set(name, { as = name, scale = 0.4, detail = 0, round = 0, fog = 0, glowGain = 1, pulse = 0.5, coat = 0, white = 0xaeb8d2, lights = LIGHTS, rings = null, period = 0, turns = 0, tubes = null, every, on = null }, show = (shows[as] ||= { value: 1 })) {
     const o = { scale, detail, round, fog, occlusion: 0.9, show };
     const lit = (m) => (rings ? spill(m, rings, lights, period) : on ? beside(m, lights[0], on) : m);
     const shop = {
@@ -162,8 +162,8 @@ export async function dress(gltf, grain, time, { breath }) {
       rooms: () => rooms(grain, { ...o, time }),
       town: () => town(grain, { ...o, time }),
       glass: () => pane({ time, show }),
-      glowA: () => glow(lights[0], 3.0 * glowGain, { pulse, time, show, turns }),
-      glowB: () => glow(lights[1], 3.2 * glowGain, { pulse: pulse * 0.4, time, show, turns }),
+      glowA: () => glow(lights[0], 3.0 * glowGain, { pulse, time, show, turns, tubes, every }),
+      glowB: () => glow(lights[1], 3.2 * glowGain, { pulse: pulse * 0.4, time, show, turns, tubes, every }),
       glowC: () => glow(lights[2], 2.6 * glowGain, { pulse, time, show, turns }),
       window: () => glow(0xcfeaff, 1.7 * glowGain, { time, show }),
     };
