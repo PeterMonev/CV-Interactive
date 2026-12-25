@@ -5,7 +5,7 @@ import { GATES } from "../route.js";
 import { onStageCopy } from "../copy.js";
 import { ramp, clamp } from "../timeline.js";
 
-// Work experience: three jumps through a belt of rock. Each gate is one job.
+// Work experience: a belt of rock, and a gate in it for every job.
 
 const MEMBRANE = /* glsl */ `
   varying vec2 vP;
@@ -43,7 +43,10 @@ const MEMBRANE = /* glsl */ `
   }
 `;
 
-const LAST = [0xff2fb4, 0x00d2ff, 0x9a5cff];
+// What is in the middle of a gate, from the rim inwards, and the lamps on it.
+const TONES = [[0x00d2ff, 0x7a3cff], [0xa06bff, 0xff2fb4], [0xff35b8, 0x00c8ff], [0x35ffc4, 0x2a7dff]];
+const LAMPS = [0xff2fb4, 0x00d2ff, 0x9a5cff, 0xff2fb4];
+const LONG = GATES[0] - GATES[GATES.length - 1] + 260;
 
 export function createFlight(stage, props) {
   const { grain, wisps, clock, small } = stage;
@@ -63,15 +66,16 @@ export function createFlight(stage, props) {
     // the corridor both layouts fly down
     return Math.abs(p.x) > 17 + s || p.y > 82 + s || p.y < 50 - s;
   };
-  const big = scatter(props.rocks, stone, small ? 90 : 210, (i, p) => {
-    const s = i < 14 ? 9 + Math.random() * 13 : 0.9 + Math.pow(Math.random(), 2.4) * 7.5;
-    p.z = -400 - Math.random() * 560;
-    lateral(p, (i < 14 ? 52 : 20) + Math.pow(Math.random(), 1.5) * 110 + s);
+  const giants = Math.round(LONG / 40);
+  const big = scatter(props.rocks, stone, Math.round(LONG * (small ? 0.16 : 0.375)), (i, p) => {
+    const s = i < giants ? 9 + Math.random() * 13 : 0.9 + Math.pow(Math.random(), 2.4) * 7.5;
+    p.z = -400 - Math.random() * LONG;
+    lateral(p, (i < giants ? 52 : 20) + Math.pow(Math.random(), 1.5) * 110 + s);
     return clear(p, s) ? s : 0;
   });
-  const fine = scatter(props.chips, stone, small ? 220 : 620, (i, p) => {
+  const fine = scatter(props.chips, stone, Math.round(LONG * (small ? 0.39 : 1.1)), (i, p) => {
     const s = 0.10 + Math.pow(Math.random(), 3) * 0.9;
-    p.z = -390 - Math.random() * 580;
+    p.z = -390 - Math.random() * (LONG + 20);
     lateral(p, 9 + Math.pow(Math.random(), 1.3) * 64);
     return clear(p, s * 2 - 8) ? s : 0;
   });
@@ -79,7 +83,6 @@ export function createFlight(stage, props) {
 
   // --- gates ---
   const disc = new THREE.CircleGeometry(7.7, 72);
-  const tones = [[0x00d2ff, 0x7a3cff], [0xa06bff, 0xff2fb4], [0xff35b8, 0x00c8ff]];
   // what is written round the bezel: three times over, so that wherever it has
   // turned to there is a beginning not far away
   const hoop = new THREE.RingGeometry(7.845, 8.065, 240, 1);
@@ -92,7 +95,8 @@ export function createFlight(stage, props) {
   const gates = GATES.map((z, i) => {
     const g = new THREE.Group();
     // each has a light of its own, the colour of what is in the middle of it
-    const lights = [tones[i][0], LAST[i], 0x4dffcf];
+    const tone = TONES[i % TONES.length];
+    const lights = [tone[0], LAMPS[i % LAMPS.length], 0x4dffcf];
     const body = props.clone("gate", { lights });
     const spin = props.clone("spin", { lights });
     const mat = new THREE.ShaderMaterial({
@@ -101,7 +105,7 @@ export function createFlight(stage, props) {
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       uniforms: {
         tWisps: { value: wisps }, uTime: clock, uOn: { value: 0 }, uHit: { value: 0 },
-        uA: { value: new THREE.Color(tones[i][0]) }, uB: { value: new THREE.Color(tones[i][1]) },
+        uA: { value: new THREE.Color(tone[0]) }, uB: { value: new THREE.Color(tone[1]) },
       },
     });
     const film = new THREE.Mesh(disc, mat);
@@ -110,7 +114,7 @@ export function createFlight(stage, props) {
     engraved.texture.wrapS = THREE.RepeatWrapping;
     const words = new THREE.Mesh(
       hoop,
-      new THREE.MeshBasicMaterial({ map: engraved.texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(tones[i][0]).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1.25) })
+      new THREE.MeshBasicMaterial({ map: engraved.texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(tone[0]).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1.25) })
     );
     words.position.z = 0.512;
     words.renderOrder = 63;

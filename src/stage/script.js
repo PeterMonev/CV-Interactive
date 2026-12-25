@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { track, colorTrack, ramp, gate, clamp, lerp } from "./timeline.js";
-import { TRACKS, at, cross, stop, createRoute, HOLE_Z, GATE_AT } from "./route.js";
+import { TRACKS, JOBS, LAST_JOB, GATES, at, cross, stop, through, createRoute, HOLE_Z } from "./route.js";
 import { LAYERS, layerWindow } from "./tracks.js";
 import { getAnchor } from "./copy.js";
 import { around } from "./paint.js";
@@ -13,9 +13,28 @@ const DEG = Math.PI / 180;
 const LAMPS = 0.015; // how many of the lamps over the ship go by for every unit it flies
 
 const ACCENT = {
-  home: 0x00d9ff, terminal: 0x00d9ff, about: 0x5eead4, layers: 0xff3ec9, job0: 0x00d9ff, job1: 0x8b5cf6, job2: 0xff3ec9,
+  home: 0x00d9ff, terminal: 0x00d9ff, about: 0x5eead4, layers: 0xff3ec9,
   education: 0xff3ec9, certificates: 0x00d9ff, skills: 0x5eead4, projects: 0xff3ec9, hologram: 0x8b5cf6, contact: 0xff3ec9,
 };
+const JOB_ACCENTS = [0x00d9ff, 0x8b5cf6, 0xff3ec9, 0x5eead4];
+JOBS.forEach((name, i) => (ACCENT[name] = JOB_ACCENTS[i % JOB_ACCENTS.length]));
+
+// Between two gates the ship keeps to its own side of the card, a little
+// differently every time, and lines up again for the next one.
+const WAIT_WIDE = [
+  [[0, [4.4, -2.2, -21, 10, 9, -8]], [0.6, [5.0, -2.4, -22, -8, 8, 7]]],
+  [[0.1, [2.6, -2.2, -22, 14, 8, -12]], [0.6, [5.4, -1.2, -24, -6, 8, 8]]],
+  [[0.1, [3.0, -1.0, -22, 12, 8, -14]], [0.6, [5.2, -2.6, -22, -8, 8, 9]]],
+  [[0.1, [2.4, -2.4, -21, 15, 9, -11]], [0.6, [5.6, -1.6, -23, -7, 7, 8]]],
+];
+const WAIT_TALL = [
+  [[0, [0, 0.6, -30, 8, 8, -6]], [0.6, [0.4, 2.0, -34, -4, 6, 4]]],
+  [[0.5, [-0.6, 2.0, -34, 4, 6, -5]]],
+  [[0.5, [0.6, 2.0, -34, -4, 6, 5]]],
+  [[0.5, [-0.5, 2.0, -34, 5, 6, -4]]],
+];
+const jobKeys = (waits, inside) =>
+  JOBS.flatMap((name, i) => [...waits[i % waits.length].map(([p, pose]) => [at(name, p), pose]), [through(i), inside]]);
 
 // The middle of each part once the hull is open, in ship units.
 const ANCHOR = { nose: [0, 0.05, -6.0], bus: [0, 0, -2.75], core: [0, 0, 0.03], data: [0, 0, 3.55], whole: [0, 0, -0.4] };
@@ -53,13 +72,7 @@ function shipTrack(tall, aspect) {
       [L(mid(2)), aim("core", 10, 0, 0.36, 88, 2, 30, F, aspect)],
       [L(mid(3)), aim("data", 11, 0, 0.36, 114, 4, 24, F, aspect)],
       [L(1), aim("whole", 34, 0, 0.36, 70, 8, 10, F, aspect)],
-      [at("job0"), [0, 0.6, -30, 8, 8, -6]],
-      [at("job0", 0.6), [0.4, 2.0, -34, -4, 6, 4]],
-      [4 + GATE_AT, [0, -1.0, -20, 0, 4, 0]],
-      [at("job1", 0.5), [-0.6, 2.0, -34, 4, 6, -5]],
-      [5 + GATE_AT, [0, -1.0, -20, 0, 4, 0]],
-      [at("job2", 0.5), [0.6, 2.0, -34, -4, 6, 5]],
-      [6 + GATE_AT, [0, -1.0, -20, 0, 4, 0]],
+      ...jobKeys(WAIT_TALL, [0, -1.0, -20, 0, 4, 0]),
       [at("education", 0.1), [0.6, 3.4, -40, -4, 6, 4]],
       [at("education", 1), [0, 2.4, -38, 0, 4, 0]],
       [cross("education", 0.4), [0, -1.0, -19, 0, 3, 0]],
@@ -93,15 +106,7 @@ function shipTrack(tall, aspect) {
     [L(mid(2)), aim("core", 4.0, 0.47, 0.0, 80, 3, 30, F, aspect)],
     [L(mid(3)), aim("data", 5.4, 0.49, 0.0, 122, 5, 22, F, aspect)],
     [L(1), aim("whole", 20, 0.34, 0.02, 58, 9, 6, F, aspect)],
-    [at("job0"), [4.4, -2.2, -21, 10, 9, -8]],
-    [at("job0", 0.6), [5.0, -2.4, -22, -8, 8, 7]],
-    [4 + GATE_AT, [0, -1.3, -16, 0, 4, 0]],
-    [at("job1", 0.1), [2.6, -2.2, -22, 14, 8, -12]],
-    [at("job1", 0.6), [5.4, -1.2, -24, -6, 8, 8]],
-    [5 + GATE_AT, [0, -1.3, -16, 0, 4, 0]],
-    [at("job2", 0.1), [3.0, -1.0, -22, 12, 8, -14]],
-    [at("job2", 0.6), [5.2, -2.6, -22, -8, 8, 9]],
-    [6 + GATE_AT, [0, -1.3, -16, 0, 4, 0]],
+    ...jobKeys(WAIT_WIDE, [0, -1.3, -16, 0, 4, 0]),
     [at("education", 0.1), [5.6, -3.6, -30, -10, 8, 8]],
     [at("education", 1), [5.0, -1.6, -30, -12, 6, 4]],
     [cross("education", 0.4), [0, -1.1, -14.5, 0, 3, 0]],
@@ -157,14 +162,14 @@ export function createScript(stage) {
   const open = track([[at("layers", 0.03), 0], [at("layers", 0.23), 1], [at("layers", 0.905), 1], [at("layers", 1), 0]]);
   const thrust = track([
     [at("home"), 0.14], [at("home", 0.9), 0.7], [at("terminal", 0.3), 1.05], [at("about"), 0.5], [at("layers"), 0.05], [at("layers", 0.03), 0], [at("layers", 0.98), 0],
-    [at("job0"), 0.75], [at("job2", 1), 0.8], [at("education", 0.4), 0.35], [cross("education", 0.4), 1.0], [at("certificates"), 0.7], [at("skills"), 0.6], [at("contact"), 0.30],
+    [at("job0"), 0.75], [at(LAST_JOB, 1), 0.8], [at("education", 0.4), 0.35], [cross("education", 0.4), 1.0], [at("certificates"), 0.7], [at("skills"), 0.6], [at("contact"), 0.30],
   ]);
   // Darkness behind the words: amount, where it starts to lift, where it is gone.
   // Words on a card bring their own, so where there are only cards it goes away
   // and the scene has its colours back.
   const scrimWide = track([
     [at("home"), [0.70, 0.22, 0.66]], [at("home", 1), [0.50, 0.14, 0.64]], [at("terminal", 0.3), [0.10, 0.1, 0.6]], [cross("terminal", 0.3), [0.68, 1.2, 1.9]], [at("about", 1), [0.66, 1.0, 1.7]],
-    [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.38, 0.64]], [at("layers", 0.90), [0.95, 0.38, 0.64]], [at("layers", 1), [0.72, 0.20, 0.56]], [at("job0"), [0.70, 0.30, 0.66]], [at("job0", 0.55), [0.70, 0.30, 0.66]], [at("job0", 0.95), [0.30, 0.30, 0.66]], [at("job2", 1), [0.30, 0.30, 0.66]],
+    [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.38, 0.64]], [at("layers", 0.90), [0.95, 0.38, 0.64]], [at("layers", 1), [0.72, 0.20, 0.56]], [at("job0"), [0.70, 0.30, 0.66]], [at("job0", 0.55), [0.70, 0.30, 0.66]], [at("job0", 0.95), [0.30, 0.30, 0.66]], [at(LAST_JOB, 1), [0.30, 0.30, 0.66]],
     [at("education"), [0.72, 0.42, 0.86]], [at("education", 0.4), [0.72, 0.42, 0.86]], [at("education", 0.8), [0.35, 0.42, 0.86]], [at("education", 1), [0.35, 0.42, 0.86]],
     // the next heading comes up across the face of the planet
     [cross("education", 0.45), [0.74, 0.40, 1.05]], [cross("education", 0.72), [0.74, 0.40, 1.05]], [at("certificates"), [0.40, 0.05, 0.46]], [at("certificates", 1), [0.40, 0.05, 0.46]],
@@ -175,7 +180,7 @@ export function createScript(stage) {
   const scrimTall = track([
     [at("home"), [0.55, 1.62, 1.30]], [at("terminal", 0.3), [0.2, 0.3, 0.8]], [cross("terminal", 0.4), [0.80, 2.2, 3.0]], [at("about", 1), [0.80, 2.2, 3.0]], [at("layers", 0.05), [0.62, 0.34, 0.56]], [at("layers", 0.22), [0.62, 0.34, 0.56]],
     [at("layers", 0.30), [0.88, 0.35, 0.50]], [at("layers", 0.90), [0.88, 0.35, 0.50]], [at("layers", 1), [0.62, 0.34, 0.56]],
-    [at("job0"), [0.70, 0.50, 0.72]], [at("job0", 0.55), [0.70, 0.50, 0.72]], [at("job0", 0.9), [0.10, 0.50, 0.72]], [at("job2", 1), [0.10, 0.28, 0.50]], [cross("job2", 0.5), [0.66, 0.28, 0.50]],
+    [at("job0"), [0.70, 0.50, 0.72]], [at("job0", 0.55), [0.70, 0.50, 0.72]], [at("job0", 0.9), [0.10, 0.50, 0.72]], [at(LAST_JOB, 1), [0.10, 0.28, 0.50]], [cross(LAST_JOB, 0.5), [0.66, 0.28, 0.50]],
     [at("education", 0.1), [0.70, 0.70, 1.0]], [at("education", 0.3), [0.70, 0.70, 1.0]], [at("education", 0.6), [0.22, 0.70, 1.0]], [at("education", 1), [0.22, 0.70, 1.0]],
     [cross("education", 0.5), [0.70, 0.80, 1.1]], [cross("education", 0.82), [0.70, 0.80, 1.1]], [at("certificates"), [0.5, 0.18, 0.42]], [at("certificates", 1), [0.5, 0.18, 0.42]], [at("skills"), [0.60, 0.32, 0.56]], [at("skills", 1), [0.60, 0.32, 0.56]],
     [at("projects"), [0.70, 2.2, 3.0]], [at("projects", 0.25), [0.70, 2.2, 3.0]], [at("projects", 0.45), [0.36, 2.2, 3.0]], [at("projects", 1), [0.36, 2.2, 3.0]], [at("hologram"), [0.55, 0.32, 0.56]], [at("hologram", 1), [0.55, 0.32, 0.56]],
@@ -194,7 +199,7 @@ export function createScript(stage) {
   ]);
   // the light everything after the first scene is lit by: yaw, pitch
   const lightFrom = track([
-    [at("about"), [-70, 34]], [at("layers"), [-64, 38]], [at("job0"), [72, 24]], [at("job2", 1), [72, 24]], [at("education"), [-58, 26]], [at("certificates"), [74, 15]], [at("certificates", 1), [74, 15]],
+    [at("about"), [-70, 34]], [at("layers"), [-64, 38]], [at("job0"), [72, 24]], [at(LAST_JOB, 1), [72, 24]], [at("education"), [-58, 26]], [at("certificates"), [74, 15]], [at("certificates", 1), [74, 15]],
     [at("skills", stop(0, 5)), [-84, 22]], [at("skills", stop(1, 5)), [-104, 26]], [at("skills", stop(2, 5)), [-72, 18]], [at("skills", stop(3, 5)), [-92, 24]], [at("skills", stop(4, 5)), [-78, 22]],
     [at("projects"), [60, 30]], [at("contact"), [36, 16]],
   ]);
@@ -334,7 +339,7 @@ export function createScript(stage) {
         return k * gate(q, a, a + 0.03, b - 0.03, b);
       };
       S.focus({ core: on(2), data: on(3) }, k);
-      S.update(dt, time, thrust(t) + (push * 0.7 + ease * 0.9 + warp * 2.2 + hyper + hand.boost * 1.8) * (1 - clamp(k * 4)) + charge * 0.5 * ramp(t, 11.8, 12));
+      S.update(dt, time, thrust(t) + (push * 0.7 + ease * 0.9 + warp * 2.2 + hyper + hand.boost * 1.8) * (1 - clamp(k * 4)) + charge * 0.5 * ramp(t, at("contact") - 0.2, at("contact")));
     }
     const target = S ? S.root.position : tmp.set(s[0], s[1], s[2]);
     const l = lamp(t);
@@ -392,7 +397,7 @@ export function createScript(stage) {
       around.aHoop.value.w = 0;
       if (stage.flight && t > at("layers", 1) && t < at("education")) {
         let near = 1e9;
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < GATES.length; i++) {
           const g = route.gate(i);
           const far = Math.abs(g[2] - here.z);
           if (far > near) continue;
@@ -416,12 +421,12 @@ export function createScript(stage) {
     let flash = 0;
     if (stage.flight) {
       const k = ramp(t, at("layers", 0.86), at("job0", 0.12));
-      const on = k > 0 && d[2] > -990;
+      const on = k > 0 && d[2] > GATES[GATES.length - 1] - 150;
       stage.flight.group.visible = on;
       if (on) flash = stage.flight.update(time, d[2], d[2] + s[2], k);
     }
     if (stage.station) {
-      const k = ramp(t, at("job1", 0.9), at("job2", 0.75));
+      const k = ramp(t, at(LAST_JOB) - 0.28, at(LAST_JOB, 0.75));
       const on = k > 0 && t < at("certificates", 0.12);
       stage.station.group.visible = on;
       if (on) stage.station.update(time, k);

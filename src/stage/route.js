@@ -1,7 +1,7 @@
 import { track } from "./timeline.js";
-import { at, cross, stop, PLATES, PLATE_STEP } from "./tracks.js";
+import { at, cross, stop, JOBS, PLATES, PLATE_STEP } from "./tracks.js";
 
-export { TRACKS, at, cross, stop, PLATES, PLATE_STEP } from "./tracks.js";
+export { TRACKS, JOBS, LAST_JOB, at, cross, stop, PLATES, PLATE_STEP } from "./tracks.js";
 
 // Where everything is, and when the visitor gets there.
 //
@@ -10,20 +10,24 @@ export { TRACKS, at, cross, stop, PLATES, PLATE_STEP } from "./tracks.js";
 // a still camera, which is why near things pass faster than far ones without
 // anyone having to say so.
 
-export const GATES = [-540, -690, -840];
+export const GATES = JOBS.map((_, i) => -540 - 150 * i);
+// the moment the ship is in the middle of a gate, in the unit of its job
 export const GATE_AT = 0.86;
-export const STATION_Z = -1100;
-export const RING_START = -1160;
+export const through = (i) => at(JOBS[i]) + GATE_AT;
+// All that comes after the jobs is measured from the last gate.
+const PAST = GATES[GATES.length - 1];
+export const STATION_Z = PAST - 260;
+export const RING_START = PAST - 320;
 export const WORLDS = 5;
-export const worldStop = (k) => -1760 - 260 * k;
+export const worldStop = (k) => PAST - 920 - 260 * k;
 export const WORLD_AHEAD = 80;
 // Each world is a step further to the side than the last, which keeps it hidden
 // behind the one being looked at until the ship goes round.
 export const WORLD_DRIFT = 62;
 export const SCREENS = 5;
-export const screenStop = (k) => -3230 - 110 * k;
+export const screenStop = (k) => PAST - 2390 - 110 * k;
 export const SCREEN_AHEAD = 19;
-export const HOLE_Z = -4300;
+export const HOLE_Z = PAST - 3460;
 
 export function createRoute(tall) {
   const gx = tall ? 0 : 10;
@@ -44,12 +48,12 @@ export function createRoute(tall) {
     [at("layers", 1), [-10, 59, -274]],
   ];
   GATES.forEach((z, i) => {
-    keys.push([4 + i, [hold[0], hold[1], z + 62]]);
-    keys.push([4 + i + 0.5, [hold[0], hold[1], z + 48]]);
-    keys.push([4 + i + GATE_AT, [gx, gy, z]]);
+    keys.push([at(JOBS[i]), [hold[0], hold[1], z + 62]]);
+    keys.push([at(JOBS[i]) + 0.5, [hold[0], hold[1], z + 48]]);
+    keys.push([through(i), [gx, gy, z]]);
   });
-  keys.push([at("education"), [tall ? 0 : -8, tall ? 60 : 62, -930]]);
-  keys.push([at("education", 0.8), [tall ? 0 : -6, tall ? 60 : 62, -978]]);
+  keys.push([at("education"), [tall ? 0 : -8, tall ? 60 : 62, PAST - 90]]);
+  keys.push([at("education", 0.8), [tall ? 0 : -6, tall ? 60 : 62, PAST - 138]]);
   keys.push([cross("education", 0.45), [bx, by, STATION_Z + 16]]);
   keys.push([at("certificates"), [bx, by, RING_START]]);
   keys.push([at("certificates", 1), [bx, by, RING_START - PLATES * PLATE_STEP - 10]]);
@@ -65,8 +69,8 @@ export function createRoute(tall) {
     keys.push([on(0.18), [wx - (tall ? 0.6 : 2.5), wy - (tall ? 1.6 : 0.4), z - 13]]);
     keys.push([on(0.50), [wx - (tall ? 6 : 24), wy - (tall ? 16 : 4), z - WORLD_AHEAD - 14]]);
   }
-  keys.push([at("projects"), [fx - 10, fy, -3010]]);
-  keys.push([at("projects", 1), [fx, fy + 3, -3130]]);
+  keys.push([at("projects"), [fx - 10, fy, PAST - 2170]]);
+  keys.push([at("projects", 1), [fx, fy + 3, PAST - 2290]]);
   // and here slow where the picture is whole, and slow again going through it
   for (let k = 0; k < SCREENS; k++) {
     const on = (q) => at("hologram", stop(k, SCREENS) + q / SCREENS);
@@ -76,8 +80,8 @@ export function createRoute(tall) {
     keys.push([on(0.14), [fx, fy, z - 3]]);
     keys.push([on(0.46), [fx, fy, z - 24]]);
   }
-  keys.push([at("contact"), [fx, fy, -3900]]);
-  keys.push([at("contact", 1), [fx, fy, -3950]]);
+  keys.push([at("contact"), [fx, fy, PAST - 3060]]);
+  keys.push([at("contact", 1), [fx, fy, PAST - 3110]]);
 
   return {
     tall,

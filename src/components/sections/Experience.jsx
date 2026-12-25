@@ -37,7 +37,7 @@ export function Experience() {
                   <div>
                     <h3 className="timeline-role">{tx(job.role)}</h3>
                     <p className="timeline-company">
-                      <Building2 size={13} /> {tx(job.company)} · {tx(job.location)}
+                      <Building2 size={13} /> {[job.company, job.location].filter(Boolean).map(tx).join(" · ")}
                     </p>
                   </div>
                   <span className="timeline-period">{tx(job.period)}</span>

@@ -2,12 +2,6 @@
 // "ASP.NET" or "SoftUni" should find them in either language.
 export const EDUCATION = [
   {
-    title: { en: "Front-End Development Training", bg: "Обучение по Front-End разработка" },
-    school: "EPAM",
-    period: { en: "Sep 2026 — Dec 2026", bg: "септ 2026 — дек 2026" },
-    tags: [],
-  },
-  {
     title: {
       en: "Back-End Software Engineer with C#",
       bg: "Back-End Software Engineer with C#",

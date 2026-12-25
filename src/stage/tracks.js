@@ -1,10 +1,14 @@
 // The running order, and nothing else. This file is read by the page as well as
 // by the scenes, so it must never import three.js: that would drag the whole
 // engine in front of the first line of text.
+import { EXPERIENCE } from "../data/experience.js";
+
+export const JOBS = EXPERIENCE.map((_, i) => `job${i}`);
+export const LAST_JOB = JOBS[JOBS.length - 1];
 
 // Order of the data-track elements on the page.
 export const TRACKS = [
-  "home", "terminal", "about", "layers", "job0", "job1", "job2",
+  "home", "terminal", "about", "layers", ...JOBS,
   "education", "certificates", "skills", "projects", "hologram", "contact",
 ];
 

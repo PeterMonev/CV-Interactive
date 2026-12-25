@@ -1,5 +1,8 @@
 // Translatable fields are { en, bg }; company names stay as they are written on
 // the door. See src/i18n for how these get resolved.
+//
+// In the order they began. Every entry is a gate the ship goes through, so one
+// more here is one more out there: the route is laid out by how many there are.
 export const EXPERIENCE = [
   {
     role: {
@@ -61,6 +64,21 @@ export const EXPERIENCE = [
       {
         en: "Choosing the stack to fit each project and staying with it after launch for changes and support",
         bg: "Избирам технологиите според проекта и оставам с него и след пускането — за промени и поддръжка",
+      },
+    ],
+  },
+  {
+    role: { en: "Front-End Development Training", bg: "Обучение по Front-End разработка" },
+    company: "EPAM",
+    period: { en: "Sep 2026 — Dec 2026", bg: "септ 2026 — дек 2026" },
+    bullets: [
+      {
+        en: "Trained in front-end development with EPAM, an international software engineering company",
+        bg: "Обучение по front-end разработка в EPAM — международна компания за софтуерно инженерство",
+      },
+      {
+        en: "Took the training alongside freelance work for clients",
+        bg: "Преминах го успоредно с freelance работата за клиенти",
       },
     ],
   },

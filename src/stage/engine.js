@@ -13,7 +13,7 @@ import { dress } from "./props.js";
 import { bakeStone } from "./stone.js";
 import { picture } from "./picture.js";
 import { stageTick } from "./copy.js";
-import { at, cross, stop, GATE_AT, WORLDS, SCREENS } from "./route.js";
+import { at, cross, stop, through, LAST_JOB, WORLDS, SCREENS } from "./route.js";
 import { step as glide } from "../utils/glide.js";
 import { savedPaint } from "../data/paints.js";
 import { createGrip } from "./grip.js";
@@ -145,6 +145,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   const done = {};
   function did(name, share = 1) {
     done[name] = share;
+    performance.mark(`stage:${name} ${share.toFixed(2)}`);
     if (onProgress) onProgress(Object.keys(done).reduce((n, k) => n + PLAN[k] * done[k], 0) / ALL);
   }
 
@@ -235,8 +236,8 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   }
 
   const makers = {
-    flight: [at("layers", 0.86), () => createFlight(stage, stage.props), [at("job0", 0.1), 4 + GATE_AT - 0.1, 4 + GATE_AT - 0.02]],
-    station: [at("job1", 0.9), () => createStation(stage.props), [cross("education", 0.2), cross("education", 0.45)]],
+    flight: [at("layers", 0.86), () => createFlight(stage, stage.props), [at("job0", 0.1), through(0) - 0.1, through(0) - 0.02]],
+    station: [at(LAST_JOB) - 0.28, () => createStation(stage.props), [cross("education", 0.2), cross("education", 0.45)]],
     orbit: [at("education", 0.35), () => createOrbit(stage, stage.props), [at("certificates", 0.1), at("certificates", 0.9)]],
     worlds: [at("certificates", 0.1), () => createWorlds(stage), Array.from({ length: WORLDS }, (_, k) => at("skills", stop(k, WORLDS)))],
     screens: [at("projects", 0.8), () => createScreens(stage, stage.props), [at("hologram", stop(0, SCREENS)), at("hologram", stop(1, SCREENS) + 0.07)]],
