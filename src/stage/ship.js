@@ -5,6 +5,7 @@ import { NOISE3 } from "./planet.js";
 import { ONE } from "./bake.js";
 import { clamp, ramp } from "./timeline.js";
 import { letter } from "./marks.js";
+import { platters } from "./platters.js";
 
 // Nose towards -Z, one unit is a hundred millimetres of a ship that does not
 // exist. Node names come from tools/blender/ship.py.
@@ -289,6 +290,12 @@ export async function createShip(gltf, grain, time, { small, marks, breath }) {
   if (marks) await letter(nodes, M.ink, breath);
   await breath();
 
+  // six discs a quarter of a unit apart, and a face on both sides of each
+  if (nodes.data) {
+    const at = Array.from({ length: 6 }, (_, k) => 1.18 + k * 0.252 - nodes.data.userData.rest.z);
+    nodes.data.add(platters(at.flatMap((z) => [[z - 0.0015, -1], [z + 0.1915, 1]]), { time, gain: M.glowC.uniforms.uGain }));
+  }
+
   // --- exhaust ---
   const plumeGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 14, true);
   plumeGeo.rotateX(Math.PI / 2);
@@ -365,7 +372,7 @@ export async function createShip(gltf, grain, time, { small, marks, breath }) {
     materials: M,
     paint,
     jets,
-    // 0 closed, 1 fully apart; clear moves the wings out of the way of whoever
+    // 0 closed, 1 fully apart; clear moves the shell out of the way of whoever
     // is looking at the middle, aside sends on what has been looked at: it would
     // only be in front of the next words
     open(k, clear = 0, aside = {}) {
@@ -375,8 +382,8 @@ export async function createShip(gltf, grain, time, { small, marks, breath }) {
         const d = delay[name];
         const t = ramp(k, d * 0.55, 0.55 + d);
         const r = n.userData.rest;
-        const side = reach[name] + (e[name][0] ? clear * 6.5 : 0);
-        n.position.set(r.x + e[name][0] * side * t, r.y + e[name][1] * reach[name] * t, r.z + e[name][2] * (reach[name] * t + (aside[name] || 0) * (step[name] || 0)));
+        const side = reach[name] + (e[name][2] ? 0 : clear * 6.5);
+        n.position.set(r.x + e[name][0] * side * t, r.y + e[name][1] * side * t, r.z + e[name][2] * (reach[name] * t + (aside[name] || 0) * (step[name] || 0)));
       }
       for (const name of INSIDE) if (nodes[name]) nodes[name].visible = k > 0;
       const turn = ramp(k, 0.3, 1);

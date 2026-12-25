@@ -92,8 +92,9 @@ function shipTrack(tall, aspect) {
   }
   return track([
     [at("home"), [3.55, 0.45, -16.2, 143, -13, 9]],
-    [at("home", 1), [2.2, 0.2, -11.4, 128, -10, -4]],
-    [at("terminal", 0.02), [-0.6, 1.3, -8.6, 104, -4, -34]],
+    [at("home", 1), [1.2, 0.3, -11.4, 128, -10, -4]],
+    // the name on its belly, and nothing in front of it
+    [at("terminal", 0.02), [-1.9, 1.35, -8.7, 104, -4, -34]],
     [at("terminal", 0.35), [-4.6, 1.5, -12.5, 48, 6, -38]],
     [at("terminal", 0.8), [-5.2, 0.4, -20, 6, 8, -6]],
     [at("about"), [9.6, -10.6, -40, -12, 8, 12]],
@@ -209,7 +210,9 @@ export function createScript(stage) {
   ]);
   // key x, y, z from the ship, then key, cyan rim, pink rim, surroundings
   const lamp = track([
-    [at("home"), [-9, 15, 13, 1.9, 2.8, 5.2, 0.62]], [at("terminal"), [-10, 14, 10, 1.9, 3.0, 4.6, 0.62]], [at("layers"), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]], [at("layers", 1), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]],
+    [at("home"), [-9, 15, 13, 1.9, 2.8, 5.2, 0.62]], [at("terminal"), [-10, 14, 10, 1.9, 3.0, 4.6, 0.62]], [at("layers"), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]],
+    // inside, most of what there is stands square to the lamp on the left, and would be one flat colour
+    [at("layers", 0.30), [-9, 15, 12, 1.75, 1.3, 3.4, 0.80]], [at("layers", 0.90), [-9, 15, 12, 1.75, 1.3, 3.4, 0.80]], [at("layers", 1), [-9, 15, 12, 1.75, 3.0, 3.4, 0.62]],
     [at("job0"), [15, 12, 9, 2.3, 2.6, 3.0, 0.55]], [at("education"), [-14, 12, 14, 2.0, 2.2, 3.0, 0.60]], [cross("education", 0.4), [0, 9, 14, 1.0, 1.6, 1.6, 0.8]], [at("certificates"), [16, 9, 12, 2.4, 1.6, 3.6, 0.62]],
     [at("skills"), [-12, 12, 12, 1.9, 2.4, 3.0, 0.5]], [at("projects"), [12, 12, 10, 1.9, 2.4, 3.0, 0.5]], [at("contact"), [12, 9, 6, 1.4, 2.6, 5.0, 0.42]],
   ]);
