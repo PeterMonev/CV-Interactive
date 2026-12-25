@@ -133,7 +133,7 @@ function AppShell() {
   }, []);
 
   return (
-    <div className={`cv-root ${booted ? "is-live" : ""} ${still ? "is-still" : ""}`}>
+    <div className={`cv-root ${booted ? "is-live" : ""} ${still ? "is-still" : ""} ${menuOpen ? "menu-open" : ""}`}>
       {/* First stop in the tab order, and the only one a mouse never sees.
           The target takes tabindex -1 so focus actually moves with the
           scroll: without it the browser scrolls and leaves focus at the top,

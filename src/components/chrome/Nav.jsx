@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Terminal, Menu, X } from "lucide-react";
 import { NAV_LINKS } from "../../data/nav.js";
 import { useLang, LANGS } from "../../i18n/index.jsx";
@@ -12,6 +13,34 @@ export function Nav({
   setMenuOpen,
 }) {
   const { t, lang, setLang } = useLang();
+  const toggle = useRef(null);
+  const here = NAV_LINKS.findIndex((link) => link.id === active);
+
+  // The menu lies over the page, and the page steps aside for it. Escape puts it
+  // away, and so does going on without it: scrolling, or tabbing past its end.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const y = window.scrollY;
+    const wide = window.matchMedia("(min-width: 1271px)");
+    const close = () => setMenuOpen(false);
+    const onScroll = () => Math.abs(window.scrollY - y) > 24 && close();
+    const onFocus = (e) => !e.target.closest(".nav, .menu") && close();
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      close();
+      toggle.current.focus();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocus);
+    wide.addEventListener("change", close);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocus);
+      wide.removeEventListener("change", close);
+    };
+  }, [menuOpen, setMenuOpen]);
 
   // Two segments rather than a single toggle: a recruiter should see that a
   // Bulgarian version exists without having to click to find out.
@@ -65,24 +94,34 @@ export function Nav({
           {langSwitch}
 
           <button
+            ref={toggle}
             className="nav-toggle"
             onClick={() => setMenuOpen((o) => !o)}
-            aria-label="Toggle menu"
+            aria-label={t(menuOpen ? "nav.close" : "nav.open")}
+            aria-expanded={menuOpen}
+            aria-controls="menu"
           >
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
       </header>
 
-      {menuOpen && (
-        <div className="nav-mobile">
-          {NAV_LINKS.map((link) => (
-            <button key={link.id} onClick={() => scrollTo(link.id)}>
-              {t(`nav.${link.id}`)}
-            </button>
-          ))}
-        </div>
-      )}
+      <nav id="menu" className="menu">
+        {NAV_LINKS.map((link, i) => (
+          <button
+            key={link.id}
+            className={`menu-stop ${i < here ? "is-past" : ""}`}
+            style={{ "--i": i }}
+            aria-current={i === here ? "location" : undefined}
+            onClick={() => scrollTo(link.id)}
+          >
+            <span className="menu-no" aria-hidden="true">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            {t(`nav.${link.id}`)}
+          </button>
+        ))}
+      </nav>
     </>
   );
 }

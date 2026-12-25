@@ -156,7 +156,7 @@
 }
 .act-title {
   margin: 0 0 16px;
-  font-family: "Space Grotesk", sans-serif;
+  font-family: "Space Grotesk", "Manrope", sans-serif;
   font-size: clamp(38px, 5vw, 68px);
   font-weight: 700;
   line-height: 1;
@@ -568,7 +568,7 @@
 }
 .cert-name {
   margin: 0 0 12px;
-  font-family: "Space Grotesk", sans-serif;
+  font-family: "Space Grotesk", "Manrope", sans-serif;
   font-size: clamp(21px, 1.85vw, 27px);
   font-weight: 700;
   line-height: 1.12;
@@ -731,13 +731,16 @@
   color: #fff;
 }
 
-/* On the way to another part of the page there is nothing to read. */
+/* On the way to another part of the page there is nothing to read, and with the
+   menu open there is something else to. */
 .zone,
 .footer {
   transition: opacity 0.5s ease 0.12s;
 }
 .is-away .zone,
-.is-away .footer {
+.is-away .footer,
+.menu-open .zone,
+.menu-open .footer {
   opacity: 0;
   transition: opacity 0.2s ease;
 }
@@ -961,8 +964,12 @@
     margin-top: 12px;
     padding: 9px 14px;
   }
+  .act-beam .act-text {
+    font-size: 14px;
+    line-height: 1.42;
+  }
   .rail {
-    bottom: 18px;
+    bottom: 6px;
   }
   .rail-stop span {
     display: none;
