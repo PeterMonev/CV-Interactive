@@ -10,6 +10,7 @@ import { onContactState } from "../utils/contactSignal.js";
 // in this file or in route.js; the other modules only know how to draw it.
 
 const DEG = Math.PI / 180;
+const LAMPS = 0.015; // how many of the lamps over the ship go by for every unit it flies
 
 const ACCENT = {
   home: 0x00d9ff, terminal: 0x00d9ff, about: 0x5eead4, layers: 0xff3ec9, job0: 0x00d9ff, job1: 0x8b5cf6, job2: 0xff3ec9,
@@ -216,6 +217,7 @@ export function createScript(stage) {
   let first = true;
   let push = 0;
   let bank = 0;
+  let slip = 0.9; // the lamps lie best like this on the ship on the first screen
   let charge = 0;
   let warp = 0;
   let sentAt = -1;
@@ -353,8 +355,15 @@ export function createScript(stage) {
 
     // --- what the paint has to look at ---
     if (S) {
+      const z = here.z;
       S.root.getWorldPosition(here);
       around.aCam.value.copy(eye);
+      // The lamps overhead stay where they are and the ship passes so many of them
+      // a second. Past a certain pace they would blink, so then they are let go.
+      const pace = first ? 0 : ((here.z - z) * LAMPS) / dt;
+      slip = (slip + (clamp(pace, -8, 8) - pace) * dt) % 1;
+      around.aShip.value.set(here.x, here.y, here.z, here.z * LAMPS + slip);
+      around.aRush.value += (ramp(Math.abs(pace), 2.5, 7) - around.aRush.value) * Math.min(1, dt * 7);
       const ball = around.aBall.value;
       const see = (at3, r, tint, rim) => {
         tmp.copy(at3).sub(here);

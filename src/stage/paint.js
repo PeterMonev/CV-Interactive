@@ -18,11 +18,11 @@ import { heaven, HEAVEN } from "./sky.js";
 // room is the one on the left and the one on the right, trim the strip of light
 // along the edge of the hull.
 export const PAINTS = {
-  pearl: { hull: [0xa7aec6, 0xff8fd2, 0.34, 0.90, 0.5, 0.50], accent: [0xff0f86, 0x7a1cff, 0.32, 0.62, 0.8, 0.7], ink: [0x11131f, 0xff0f86], room: [0x00b4ff, 0xff1a90], trim: 0xff2496 },
-  cyclamen: { hull: [0xd20a78, 0x4a1cff, 0.30, 0.82, 0.9, 0.75], accent: [0x0b0d18, 0x5a6cff, 0.30, 0.6, 0.6, 0.5], ink: [0xf4e9f4, 0x0b0d18], room: [0x7a3cff, 0xff2aa0], trim: 0x5a5cff },
+  pearl: { hull: [0xdfe3f0, 0xff8fd2, 0.34, 0.60, 0.5, 0.35], accent: [0xff0f86, 0x7a1cff, 0.32, 0.62, 0.8, 0.7], ink: [0x11131f, 0xff0f86], room: [0x00b4ff, 0xff1a90], trim: 0xff2496 },
+  cyclamen: { hull: [0xd20a78, 0xc814ff, 0.30, 0.82, 0.9, 0.6], accent: [0x0b0d18, 0x5a6cff, 0.30, 0.6, 0.6, 0.5], ink: [0xf4e9f4, 0x0b0d18], room: [0x7a3cff, 0xff2aa0], trim: 0x5a5cff },
   midnight: { hull: [0x0e1530, 0x1f7dff, 0.30, 0.72, 1.0, 0.65], accent: [0xff1f94, 0x8a2cff, 0.32, 0.6, 0.8, 0.7], ink: [0xd5def2, 0xff1f94], room: [0x00c8ff, 0x2a5cff], trim: 0x00a8ff },
   mercury: { hull: [0xe4e8f2, 0xa8dcff, 0.07, 1.0, 0.0, 0.35], accent: [0x00c2f0, 0x7a3cff, 0.2, 0.7, 0.4, 0.7], ink: [0x0b0d18, 0x0090c4], room: [0x00d0ff, 0xb05cff], trim: 0x18c4ff },
-  aurora: { hull: [0x00a48c, 0x5a1cff, 0.28, 0.86, 0.9, 0.62], accent: [0x12e6b0, 0x5a3cff, 0.3, 0.6, 0.6, 0.5], ink: [0xe6fff6, 0x04241d], room: [0x20ffc4, 0x3c8cff], trim: 0x1cffb4 },
+  aurora: { hull: [0x00a48c, 0x1c6cff, 0.28, 0.86, 0.9, 0.45], accent: [0x12e6b0, 0x5a3cff, 0.3, 0.6, 0.6, 0.5], ink: [0xe6fff6, 0x04241d], room: [0x20ffc4, 0x3c8cff], trim: 0x1cffb4 },
 };
 
 export const around = {
@@ -33,16 +33,18 @@ export const around = {
   aHoop: { value: new THREE.Vector4(0, 0, 0, 0) }, // a gate: its middle, its radius
   aHoopTint: { value: new THREE.Color(0, 0, 0) },
   aStudio: { value: 1 },
-  aSky: { value: 1 },
+  aSky: { value: 1.5 },
   aLamp: { value: new THREE.Vector4(0, 1, 0, 0) }, // the visitor's own lamp, and how bright
   aLampTint: { value: new THREE.Color(1, 1, 1) },
   aCam: { value: new THREE.Vector3() },
+  aShip: { value: new THREE.Vector4() }, // where the ship is, and how many of the lamps overhead it has passed
+  aRush: { value: 0 }, // whether it passes them too fast to tell them apart
   aLeft: { value: new THREE.Color(0, 0.62, 1) },
   aRight: { value: new THREE.Color(1, 0.1, 0.52) },
 };
 
 export const MIRROR = /* glsl */ `
-  uniform vec4 aBall, aHoop, aLamp; uniform vec3 aBallTint, aBallRim, aBallSun, aHoopTint, aLampTint, aCam, aLeft, aRight; uniform float aStudio, aSky;
+  uniform vec4 aBall, aHoop, aLamp, aShip; uniform vec3 aBallTint, aBallRim, aBallSun, aHoopTint, aLampTint, aCam, aLeft, aRight; uniform float aStudio, aSky, aRush;
   // a soft lamp of a given size, in the direction c
   float lampAt(vec3 r, vec3 c, vec3 u, vec3 v, vec2 size, vec2 soft) {
     float t = max(dot(r, c), 1e-3);
@@ -50,6 +52,11 @@ export const MIRROR = /* glsl */ `
     vec2 m = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, k);
     return m.x * m.y * step(2e-3, t);
   }
+  // At a flat angle the lamps overhead run into one white veil over whatever the
+  // colour is. There the lacquer lets go of them and they light the pigment instead.
+  // Chrome, black and glass have no colour to lose and keep them longer.
+  float bare = 1.0;
+  float steep(float up) { return smoothstep(mix(0.22, 0.12, bare), mix(0.55, 0.45, bare), up); }
   // seen: unit direction the light would have come from; at: where on the ship, in the world
   vec3 mirror(vec3 r, vec3 at, float blur, float studio) {
     vec3 c = heaven(r) * aSky;
@@ -72,10 +79,24 @@ export const MIRROR = /* glsl */ `
       c += aHoopTint * step(0.0, t) * exp(-d * d * 0.42) * 1.0;
     }
     vec3 box = vec3(0.0);
-    // A deck seen at a flat angle looks at what is behind it, so that is where the
-    // big one hangs: brightest along its upper edge, gone before the horizon.
-    float bank = lampAt(r, vec3(-0.10, 0.52, -0.848), vec3(0.993, 0.0, -0.117), vec3(-0.061, 0.854, 0.516), vec2(1.15, 0.20), vec2(0.55, 0.30) + blur * 0.6);
-    box += vec3(0.90, 0.93, 1.0) * 1.9 * bank;
+    // A deck seen at a flat angle looks at what is overhead and further on, so that
+    // is where the big ones hang: a row of them across the way, each bright along
+    // one edge and fading to the other. The ship flies under them and they run down
+    // the hull, and when it flies fast they run into one.
+    vec3 p = at - aShip.xyz;
+    float go = max(5.0 - p.y, 1.0) / max(r.y, 0.03);
+    vec2 q = p.xz + r.xz * go;
+    float step_ = fwidth(q.y) / 8.0; // how much of the row one pixel sees
+    if (r.y > 0.03) {
+      float w = clamp((0.012 + blur * 0.055) * go / (r.y * 8.0) + step_ + aRush * 0.5, 0.012, 0.6);
+      float d = fract(q.y / 8.0 + aShip.w) - 0.5;
+      float tube = 1.0 - smoothstep(0.14 - w, 0.14 + w, abs(d));
+      tube *= 1.0 + 0.85 * clamp(d / 0.14, -1.0, 1.0) * smoothstep(0.4, 0.1, w);
+      tube = mix(tube, 0.28, smoothstep(0.16, 0.5, w));
+      float end = 0.5 + go * 0.05;
+      tube *= 1.0 - smoothstep(6.5 - end, 6.5 + end, abs(q.x));
+      box += vec3(0.90, 0.93, 1.0) * 4.4 * tube * steep(r.y);
+    }
     // one long tube from nose to tail, one low on each side, one behind the camera
     box += vec3(0.94, 0.97, 1.0) * 5.0 * lampAt(r, vec3(-0.55, 0.835, 0.0), vec3(0.835, 0.55, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.085, 1.9), vec2(0.45, 0.5) + blur);
     box += aLeft * 3.0 * lampAt(r, vec3(-0.985, 0.17, 0.0), vec3(0.17, 0.985, 0.0), vec3(0.0, 0.0, 1.0), vec2(0.10, 1.2), vec2(0.6, 0.6) + blur);
@@ -89,12 +110,13 @@ export const MIRROR = /* glsl */ `
     return c;
   }
   // The same lamps as the pigment under the lacquer sees them: it is satin, so
-  // all it gets is where the light is coming from.
+  // all it gets is where the light is coming from. What is ahead falls off with
+  // height, or a deck seen from behind has no shape.
   vec3 wash(vec3 r) {
     float top = exp((dot(r, vec3(-0.42, 0.90, 0.10)) - 1.0) * 7.0);
-    float far = exp((dot(r, vec3(-0.16, 0.42, -0.893)) - 1.0) * 13.0);
-    float l = exp((dot(r, vec3(-0.94, 0.05, -0.33)) - 1.0) * 5.0), q = exp((dot(r, vec3(0.94, 0.05, -0.33)) - 1.0) * 5.0);
-    return (vec3(0.92, 0.95, 1.0) * (0.05 + top * 1.0 + far * 1.35) + aLeft * l * 1.2 + aRight * q * 1.2) * aStudio;
+    float far = smoothstep(0.62, 0.10, r.y) * smoothstep(0.0, 0.8, -r.z);
+    float l = exp((dot(r, vec3(-0.94, 0.05, -0.33)) - 1.0) * 5.0), q = exp((dot(r, vec3(0.94, 0.05, -0.33)) - 1.0) * 8.0);
+    return (vec3(0.92, 0.95, 1.0) * (0.05 + top * 1.2 + far * 0.4) + aLeft * l * 0.6 + aRight * q * 0.4) * aStudio;
   }
 `;
 
@@ -293,12 +315,28 @@ export function lacquer(grain, options = {}) {
           "clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );",
           `vec3 seenDir = normalize(vSeen);
           vec3 wn = normalize(transpose(mat3(viewMatrix)) * coatN);
-          clearcoatRadiance += mirror(reflect(seenDir, wn), aCam + vSeen, coatBlur, 1.0) * (1.0 - 0.85 * crease);
+          vec3 seenIn = reflect(seenDir, wn);
           #ifdef REPAINT
+            bare = 1.0 - smoothstep(0.06, 0.28, roughnessFactor);
+          #endif
+          clearcoatRadiance += mirror(seenIn, aCam + vSeen, coatBlur, 1.0) * (1.0 - 0.85 * crease);
+          #ifdef REPAINT
+            irradiance += vec3(0.90, 0.93, 1.0) * 1.4 * aStudio * (1.0 - steep(seenIn.y)) * smoothstep(0.0, 0.6, wn.y);
+            vec3 under = reflect(seenDir, normalize(transpose(mat3(viewMatrix)) * normal));
+            radiance *= 1.0 - 0.5 * smoothstep(0.2, 0.9, dot(under, vec3(-0.10, 0.55, -0.829)));
             // polished metal is a second mirror under the first
-            radiance = mix(clearcoatRadiance, radiance + wash(reflect(seenDir, normalize(transpose(mat3(viewMatrix)) * normal))), smoothstep(0.06, 0.28, roughnessFactor));
+            radiance = mix(radiance + wash(under), clearcoatRadiance, bare);
           #endif`
         )
+      )
+      .replace(
+        "#include <lights_physical_fragment>",
+        `#include <lights_physical_fragment>
+        #ifdef REPAINT
+          // Light bends on its way into lacquer and never meets the pigment at a flat
+          // angle. Left out, the best blue there is turns white when seen from behind.
+          material.specularF90 = max(material.specularColor.r, max(material.specularColor.g, material.specularColor.b));
+        #endif`
       )
       .replace(
         "#include <opaque_fragment>",
@@ -415,9 +453,10 @@ export function canopy(options = {}) {
         float f = clamp(-dot(v, n), 0.0, 1.0);
         float F = 0.09 + 0.91 * pow(1.0 - f, 4.6);
         vec3 film = mix(uGold, uCool, smoothstep(0.75, 0.18, f));
-        vec3 back = mirror(reflect(v, n), aCam + vSeen, 0.45, 0.30);
-        back = back / (1.0 + 0.10 * max(back.r, max(back.g, back.b)));
-        vec3 c = back * F * mix(film, vec3(1.0), 0.45) * 1.15;
+        vec3 back = mirror(reflect(v, n), aCam + vSeen, 0.45, 0.24);
+        float most = max(back.r, max(back.g, back.b));
+        // a lamp in it stays white: gold that is not bright is only brown
+        vec3 c = back / (1.0 + 0.10 * most) * F * mix(film, vec3(0.92, 0.96, 1.0), 0.45 + 0.5 * smoothstep(0.15, 0.6, most)) * 1.15;
         float solid = 1.0 - uClear * pow(f, 0.6) * (1.0 - F);
         gl_FragColor = vec4(c + uTint * solid * 0.25, solid);
       }`,

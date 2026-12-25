@@ -95,6 +95,23 @@ const PLASMA_FRAG = /* glsl */ `
 // noise projected in object space is in ship units on every part.
 export function settle(mesh) {
   const g = mesh.geometry;
+  const fold = g.getAttribute("_fold");
+  if (fold) {
+    // what is polished comes with finer normals, folded flat by tools/pack.mjs
+    const out = new Float32Array(fold.count * 3);
+    for (let i = 0; i < fold.count; i++) {
+      let x = fold.getX(i) / 2047;
+      let y = fold.getY(i) / 2047;
+      const z = 1 - Math.abs(x) - Math.abs(y);
+      if (z < 0) [x, y] = [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)];
+      const s = Math.hypot(x, y, z);
+      out[i * 3] = x / s;
+      out[i * 3 + 1] = y / s;
+      out[i * 3 + 2] = z / s;
+    }
+    g.deleteAttribute("_fold");
+    g.setAttribute("normal", new THREE.BufferAttribute(out, 3));
+  }
   for (const name of ["position", "normal"]) {
     const a = g.getAttribute(name);
     const out = new Float32Array(a.count * 3);
@@ -167,8 +184,8 @@ export function createShip(gltf, grain, time, { small, marks }) {
 
   const wave = { value: 0 };
   const M = {
-    hull: lacquer(grain, { wave }),
-    accent: lacquer(grain, { wave }),
+    hull: lacquer(grain, { wave, peel: 0.5 }),
+    accent: lacquer(grain, { wave, peel: 0.5 }),
     dark: lacquer(grain, { color: 0x1b1e29, roughness: 0.42, metalness: 0.55, coat: 1, weave: 64, peel: 0.6 }),
     shell: lacquer(grain, { color: 0x596072, roughness: 0.42, metalness: 0.9, coat: 0.2, coatRoughness: 0.3, ribs: 7, peel: 0 }),
     metal: lacquer(grain, { color: 0xc8b8b4, roughness: 0.24, metalness: 1, coat: 0.35, coatRoughness: 0.12, peel: 1.6 }),
