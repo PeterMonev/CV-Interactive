@@ -165,7 +165,9 @@ export function createScript(stage) {
   const scrimWide = track([
     [at("home"), [0.70, 0.22, 0.66]], [at("home", 1), [0.50, 0.14, 0.64]], [at("terminal", 0.3), [0.10, 0.1, 0.6]], [cross("terminal", 0.3), [0.68, 1.2, 1.9]], [at("about", 1), [0.66, 1.0, 1.7]],
     [at("layers", 0.05), [0.62, 0.10, 0.52]], [at("layers", 0.22), [0.70, 0.14, 0.54]], [at("layers", 0.30), [0.95, 0.38, 0.64]], [at("layers", 0.90), [0.95, 0.38, 0.64]], [at("layers", 1), [0.72, 0.20, 0.56]], [at("job0"), [0.70, 0.30, 0.66]], [at("job0", 0.55), [0.70, 0.30, 0.66]], [at("job0", 0.95), [0.30, 0.30, 0.66]], [at("job2", 1), [0.30, 0.30, 0.66]],
-    [at("education"), [0.72, 0.42, 0.86]], [at("education", 0.4), [0.72, 0.42, 0.86]], [at("education", 0.8), [0.35, 0.42, 0.86]], [at("education", 1), [0.35, 0.42, 0.86]], [at("certificates"), [0.40, 0.05, 0.46]], [at("certificates", 1), [0.40, 0.05, 0.46]],
+    [at("education"), [0.72, 0.42, 0.86]], [at("education", 0.4), [0.72, 0.42, 0.86]], [at("education", 0.8), [0.35, 0.42, 0.86]], [at("education", 1), [0.35, 0.42, 0.86]],
+    // the next heading comes up across the face of the planet
+    [cross("education", 0.45), [0.74, 0.40, 1.05]], [cross("education", 0.72), [0.74, 0.40, 1.05]], [at("certificates"), [0.40, 0.05, 0.46]], [at("certificates", 1), [0.40, 0.05, 0.46]],
     [at("skills"), [0.62, 0.12, 0.50]], [at("skills", 1), [0.62, 0.12, 0.50]], [at("projects"), [0.66, 1.4, 2.2]], [at("projects", 0.3), [0.66, 1.4, 2.2]], [at("projects", 0.55), [0.36, 1.4, 2.2]], [at("projects", 1), [0.36, 1.4, 2.2]],
     [at("hologram"), [0.48, 0.02, 0.44]], [at("hologram", 1), [0.48, 0.02, 0.44]], [at("contact"), [0.78, 0.40, 0.84]],
   ]);
@@ -175,12 +177,13 @@ export function createScript(stage) {
     [at("layers", 0.30), [0.88, 0.35, 0.50]], [at("layers", 0.90), [0.88, 0.35, 0.50]], [at("layers", 1), [0.62, 0.34, 0.56]],
     [at("job0"), [0.70, 0.50, 0.72]], [at("job0", 0.55), [0.70, 0.50, 0.72]], [at("job0", 0.9), [0.10, 0.50, 0.72]], [at("job2", 1), [0.10, 0.28, 0.50]], [cross("job2", 0.5), [0.66, 0.28, 0.50]],
     [at("education", 0.1), [0.70, 0.70, 1.0]], [at("education", 0.3), [0.70, 0.70, 1.0]], [at("education", 0.6), [0.22, 0.70, 1.0]], [at("education", 1), [0.22, 0.70, 1.0]],
-    [at("certificates"), [0.5, 0.18, 0.42]], [at("certificates", 1), [0.5, 0.18, 0.42]], [at("skills"), [0.60, 0.32, 0.56]], [at("skills", 1), [0.60, 0.32, 0.56]],
+    [cross("education", 0.5), [0.70, 0.80, 1.1]], [cross("education", 0.82), [0.70, 0.80, 1.1]], [at("certificates"), [0.5, 0.18, 0.42]], [at("certificates", 1), [0.5, 0.18, 0.42]], [at("skills"), [0.60, 0.32, 0.56]], [at("skills", 1), [0.60, 0.32, 0.56]],
     [at("projects"), [0.70, 2.2, 3.0]], [at("projects", 0.25), [0.70, 2.2, 3.0]], [at("projects", 0.45), [0.36, 2.2, 3.0]], [at("projects", 1), [0.36, 2.2, 3.0]], [at("hologram"), [0.55, 0.32, 0.56]], [at("hologram", 1), [0.55, 0.32, 0.56]],
     // the black hole first; when the words get up to it, it steps back
     [at("contact", 0.04), [0.62, 0.34, 0.60]], [at("contact", 0.30), [0.74, 1.1, 1.7]], [at("contact", 1), [0.74, 1.1, 1.7]],
   ]);
-  // the bottom of the screen has a planet in it while the words are at the top
+  // The bottom of the screen has a planet in it while the words are at the top.
+  // On a phone held sideways the words are everywhere.
   const lift = track([[cross("terminal", 0.8), 0], [at("about", 0.18), 1], [at("about", 1), 1], [cross("about", 0.6), 0]]);
   const gas = track([
     [at("home"), 2.6], [at("layers"), 2.4], [at("job0"), 2.5], [at("education"), 2.5], [at("certificates"), 2.1], [at("skills"), 2.2], [at("projects"), 2.6], [at("hologram"), 2.3], [at("contact"), 2.6],
@@ -500,7 +503,7 @@ export function createScript(stage) {
     else if (flash > 0) u.uFlashTint.value.copy(stage.flight.tint);
     const sc = (tall ? scrimTall : scrimWide)(t);
     const quiet = 1 - warp * 0.8;
-    u.uLift.value.z = tall ? 0 : lift(t) * 0.8;
+    u.uLift.value.z = tall || window.innerHeight < 520 ? 0 : lift(t) * 0.8;
     u.uScrimAmount.value = sc[0] * quiet;
     if (tall && t < at("terminal", 0.2)) {
       // the first screen of a phone is the other way up: words above, ship below
