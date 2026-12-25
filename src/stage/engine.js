@@ -46,6 +46,9 @@ const PARTS = {
   screens: [at("projects", 0.8), at("contact", 0.1)],
   hole: [at("hologram", 0.93), 99],
 };
+// What they are all made of, and what only makes sharper what is there already.
+const ROUTE = [PARTS.flight[0], 99];
+const sharper = (from) => [from, 99, true];
 const MAKERS = { flight: createFlight, station: createStation, orbit: createOrbit, worlds: createWorlds, screens: createScreens, hole: createHole };
 // How long whoever comes back to the middle of the page waits for the middle of
 // the trip. The beginning of it is there at once.
@@ -174,13 +177,13 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
 
   // --- time --------------------------------------------------------------
   // How far away something still is from where the visitor is going: less than
-  // nothing for what they are in the middle of.
+  // nothing for what they are in the middle of, and is not there yet.
   const hurry = () => stage.leap > 0.95; // there is nothing to see but light
   const pace = createPace({
     hurry,
-    soon([from, to]) {
+    soon([from, to, there]) {
       const t = timeline.state.target;
-      return t < from ? from - t : t > to ? 50 + t - to : from - 100;
+      return t < from ? from - t : t > to ? 50 + t - to : there ? 0.5 : from - 100;
     },
     calm: () => stage.intro > 0.3 && (!stage.ship || stage.arrive > 0.8) && !timeline.state.away && Math.abs(timeline.state.velocity) < 0.003 && performance.now() - moved > 250,
   });
@@ -270,7 +273,7 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
     await shipFile.catch(() => {}); // down a narrow line the ship goes first
     const file = await get("world.glb");
     await opening;
-    const ask = askFor(PARTS.flight);
+    const ask = askFor(ROUTE);
     const gltf = await unpack(file, ask);
     stage.stone = bakeStone(renderer, small ? 512 : 1024);
     stage.props = await dress(gltf, grain, clock, { breath: ask });
@@ -301,8 +304,8 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
   // Only pictures from here on: they come while nobody moves.
   opening.then(async () => {
     await parts.ship.catch(() => {});
-    if (!small && !dead) world.sharpen(() => pace.ask([at("layers"), 99], true), over);
-    belt.rest(() => pace.ask([at("about"), 99], true));
+    if (!small && !dead) world.sharpen(() => pace.ask(sharper(at("layers")), true), over);
+    belt.rest(() => pace.ask(sharper(at("about")), true));
   });
   complete
     .then(async () => {
@@ -343,7 +346,7 @@ export function createStage(container, { onReady, onLost, onBroken } = {}) {
     if (dead) return;
     live = true;
     pace.watch();
-    quiet.wait = () => pace.ask(PARTS.flight, true);
+    quiet.wait = () => pace.ask(ROUTE, true);
     script.reset();
     timeline.snap();
     last = performance.now();
