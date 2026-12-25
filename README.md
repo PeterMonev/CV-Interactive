@@ -41,11 +41,15 @@ section is worth one unit of it. The scenes look only at that number and never
 at pixels, so a font that loads late or a change of language cannot leave
 anything in the wrong place. (`src/stage/timeline.js`)
 
-**Nothing is built while the page is moving.** A shader that is compiled in the
-middle of a scroll is a freeze, and so is a texture that is uploaded there. So
-every place on the route is compiled, uploaded and drawn once where nobody can
-see it, behind the opening screen. What is not ready by then is finished only
-while the page stands still. (`src/stage/engine.js`)
+**It opens before it is finished.** The first screen takes a sky, one planet and
+about a megabyte, all of it asked for in the head of the page. The ship flies in
+as soon as it is there, and the rest of the route is put together behind it, a
+few milliseconds per frame, the nearest place first. A shader that is compiled
+in the middle of a scroll is a freeze, and so is a texture that is uploaded
+there, so every place is drawn once where nobody can see it, one piece per
+frame, and unless it is needed at once only while the page stands still. A click
+in the menu that is faster than all of this waits in a tunnel of light.
+(`src/stage/pace.js`)
 
 **Frame times decide the resolution.** There is no list of phone models. When
 too many frames are late the scene is drawn with a few pixels fewer, and it
@@ -70,7 +74,7 @@ disc, seen because its light was bent round to us. (`src/stage/bend.js`)
 **No photographs of space.** Stone and metal grain are drawn by the graphics
 card when the page opens. The nebula and the planets take it anywhere from
 twenty seconds to ten minutes each, so those are drawn ahead by `tools/bake`:
-5.4 MB for a computer, 1.7 MB for a phone.
+5.5 MB for a computer, 1.7 MB for a phone.
 
 **The scene can fail without taking the page along.** A lost WebGL context is
 rebuilt up to three times. After that, or without WebGL, or for a visitor who
@@ -148,16 +152,16 @@ No UI library, no CSS framework, no state manager.
 ```text
 api/            serverless: Turnstile verification, GitHub activity
 docs/           the moving picture in this file
-public/
-  models/       the packed models
-  sky/          the nebula and the planets
 src/
+  assets/
+    models/     the packed models
+    sky/        the nebula and the planets
   components/
-    chrome/     nav, cursor, command palette, boot screen, footer
+    chrome/     nav, cursor, command palette, opening screen, footer
     sections/   one file per section
     ui/         Reveal, the pinned passages, the paint bar, shared pieces
   data/         all copy and content, bilingual, no strings in components
-  hooks/        reveal, Turnstile, rebuilding a lost scene
+  hooks/        reveal, Turnstile
   i18n/         the two dictionaries
   stage/        everything behind the page: engine, light, ship, planets
     acts/       one file per place on the route
@@ -165,7 +169,7 @@ src/
   utils/        small helpers
 tools/
   blender/      the scripts the models come from
-  bake/         the programs that draw public/sky
+  bake/         the programs that draw the nebula and the planets
   pack.mjs      thins and compresses the models
 ```
 
