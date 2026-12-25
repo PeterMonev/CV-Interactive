@@ -97,6 +97,7 @@ export function createGlobe(stage, { radius, air, white = 2.3, dome = [0.16, 0.2
   };
   const material = new THREE.ShaderMaterial({ uniforms: u, defines: small ? { LITE: 1 } : {}, vertexShader: VERT, fragmentShader: HEAD + surface + FOOT(small ? 4 : 8) });
   const mesh = new THREE.Mesh(geometry, material);
+  mesh.renderOrder = 10; // behind everything there is, so it is painted after it
   // the axis stands still and the world turns on it
   const axis = new THREE.Group();
   axis.add(mesh);

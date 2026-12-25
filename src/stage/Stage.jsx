@@ -3,7 +3,7 @@ import { EXPERIENCE } from "../data/experience.js";
 import { CERT_DATA } from "../data/certificates.js";
 import { RADAR_DOMAINS } from "../data/skills.js";
 import { PROJECTS } from "../data/projects.js";
-import { useTx } from "../i18n/index.jsx";
+import { useLang, useTx } from "../i18n/index.jsx";
 import { setStageApi, setStageCopy, setStageReady } from "./copy.js";
 import { giveUp, useStill } from "./mode.js";
 
@@ -13,16 +13,21 @@ import { giveUp, useStill } from "./mode.js";
 export function Stage({ play }) {
   const still = useStill();
   const tx = useTx();
+  const { t } = useLang();
 
   // the words written on things out there, in the language of the page
   useEffect(() => {
     setStageCopy({
-      jobs: EXPERIENCE.map((j) => ({ title: tx(j.company), period: tx(j.period) })),
-      certs: CERT_DATA.map((c) => ({ name: c.name })),
+      jobs: EXPERIENCE.map((j) => ({ title: tx(j.company), role: tx(j.role), period: tx(j.period) })),
+      certs: CERT_DATA.map((c) => ({
+        name: c.name.replace(/ — .*$/, ""),
+        word: t(`certificates.${c.name.includes("Diploma") ? "diploma" : "word"}`),
+        number: c.url.split("/").at(-2),
+      })),
       worlds: RADAR_DOMAINS.map((d) => ({ items: d.items })),
       shots: PROJECTS.map((p) => p.images),
     });
-  }, [tx]);
+  }, [t, tx]);
 
   return still ? <div className="stage stage-still" aria-hidden="true" /> : <Live play={play} />;
 }

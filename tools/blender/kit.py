@@ -832,8 +832,13 @@ def export(path):
 
 
 def use_gpu(samples=96):
+    """Unless something else is using it: CYCLES_DEVICE=CPU, and -t for how much."""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
+    if os.environ.get("CYCLES_DEVICE") == "CPU":
+        sc.cycles.device = "CPU"
+        sc.cycles.samples = samples
+        return
     prefs = bpy.context.preferences.addons["cycles"].preferences
     prefs.compute_device_type = "OPTIX"
     prefs.get_devices()

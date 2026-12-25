@@ -10,6 +10,7 @@ import { createHomeWorld, homePictures } from "./home.js";
 import { createTimeline, clamp, ramp } from "./timeline.js";
 import { createScript } from "./script.js";
 import { dress } from "./props.js";
+import { bakeStone } from "./stone.js";
 import { picture } from "./picture.js";
 import { stageTick } from "./copy.js";
 import { at, cross, stop, GATE_AT, WORLDS, SCREENS } from "./route.js";
@@ -18,6 +19,7 @@ import { savedPaint } from "../data/paints.js";
 import { createGrip } from "./grip.js";
 import { createFlight } from "./acts/flight.js";
 import { createOrbit } from "./acts/orbit.js";
+import { createStation } from "./acts/station.js";
 import { createWorlds } from "./acts/worlds.js";
 import { createScreens } from "./acts/screens.js";
 import { createHole } from "./acts/hole.js";
@@ -234,11 +236,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
 
   const makers = {
     flight: [at("layers", 0.86), () => createFlight(stage, stage.props), [at("job0", 0.1), 4 + GATE_AT - 0.1, 4 + GATE_AT - 0.02]],
-    station: [at("job1", 0.9), () => {
-      const station = stage.props.clone("wheel");
-      station.add(...stage.props.clone("tunnel").children);
-      return station;
-    }, [cross("education", 0.2), cross("education", 0.45)]],
+    station: [at("job1", 0.9), () => createStation(stage.props), [cross("education", 0.2), cross("education", 0.45)]],
     orbit: [at("education", 0.35), () => createOrbit(stage, stage.props), [at("certificates", 0.1), at("certificates", 0.9)]],
     worlds: [at("certificates", 0.1), () => createWorlds(stage), Array.from({ length: WORLDS }, (_, k) => at("skills", stop(k, WORLDS)))],
     screens: [at("projects", 0.8), () => createScreens(stage, stage.props), [at("hologram", stop(0, SCREENS)), at("hologram", stop(1, SCREENS) + 0.07)]],
@@ -255,6 +253,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     const gltf = await loader.parseAsync(file, "");
     if (dead) return;
     stage.props = dress(gltf, grain, clock, { small });
+    stage.stone = bakeStone(renderer, small ? 512 : 1024);
     await (document.fonts ? document.fonts.ready.catch(() => {}) : null);
     did("file");
     // All of them at once, so that the driver can build programs side by side.
@@ -515,9 +514,8 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
     if (!stage.orbit || !stage.orbit.group.visible) return -1;
     ray.setFromCamera(spot.set((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
     ray.far = 120;
-    const near = stage.orbit.plates.filter((g) => g.visible).map((g) => g.userData.screen);
-    const hit = ray.intersectObjects(near, false)[0];
-    return hit ? hit.object.parent.userData.i : -1;
+    const hit = ray.intersectObjects(stage.orbit.plates.filter((m) => m.visible), false)[0];
+    return hit ? hit.object.userData.i : -1;
   }
 
   const api = {
@@ -573,6 +571,7 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
       if (stage.ship) stage.ship.dispose();
       (stage.half || []).forEach(({ act }) => act.dispose && act.dispose());
       if (stage.props) stage.props.dispose();
+      if (stage.stone) stage.stone.dispose();
       world.dispose();
       belt.dispose();
       sky.dispose();

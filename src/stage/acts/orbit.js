@@ -3,7 +3,9 @@ import { surface } from "../surfaces.js";
 import { bake } from "../bake.js";
 import { createGlobe, dressWorlds } from "../globe.js";
 import { createIce } from "../ice.js";
-import { scatter, pebbles, sign, wrap, MONO, DISPLAY } from "../props.js";
+import { scatter, sign, wrap, MONO, DISPLAY } from "../props.js";
+import { glacier } from "../stone.js";
+import { createFleet, certificate } from "../craft.js";
 import { RING_START, PLATES, PLATE_STEP } from "../route.js";
 import { onStageCopy } from "../copy.js";
 import { ramp } from "../timeline.js";
@@ -58,8 +60,10 @@ const GIANT = /* glsl */ `
       float a = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453), beat = uTime * (0.23 + a * 0.35) + a * 40.0;
       float on = step(0.80, fract(sin(dot(id + floor(beat) * 3.1, vec2(41.3, 289.1))) * 24634.6345)) * step(0.30, cosLat);
       float f = fract(beat), flash = (exp(-f * 26.0) + 0.7 * exp(-abs(f - 0.16) * 60.0)) * on;
-      vec2 q = fract(cell) - 0.5;
-      col += vec3(0.62, 0.60, 1.0) * flash * exp(-dot(q, q) * 26.0) * (0.35 + l * 1.5) * dark * 1.5;
+      // what is seen of it is the cloud above, lit from inside
+      vec2 q = fract(cell) - 0.5 + (texture2D(tGrain, vUv * vec2(26.0, 13.0)).rg - 0.5) * 0.9;
+      float d2 = dot(q, q), cloud = smoothstep(0.10, 0.55, l * 1.6 + (g - 0.5) * 0.5);
+      col += (vec3(0.40, 0.34, 1.0) * exp(-d2 * 22.0) * cloud * 0.55 + vec3(0.80, 0.78, 1.0) * exp(-d2 * 240.0) * 1.2) * flash * dark;
     }
     return col;
   }
@@ -157,90 +161,65 @@ export function createOrbit(stage, props) {
   // --- ice ---
   const grains = createIce({ small, clock, grain, bands: bands.texture, inner: IN, outer: OUT, radius: R, level: LEVEL, sun, show: seen });
   group.add(grains.group);
-  const ice = surface(grain, {
-    color: 0xb4aee6, roughness: 0.30, metalness: 0.1, wear: 0, grime: 0.55, scale: 0.34, bump: 0.9,
-    fog: 0.0050, spin: true, time: clock, env: 1.6, show: seen,
-  });
+  const ice = glacier(grain, stage.stone.texture, { small, fog: 0.0050, time: clock, show: seen });
   const len = PLATES * PLATE_STEP + 190;
-  const chunks = scatter(props.rocks, ice, small ? 170 : 430, (i, p) => {
+  const chunks = scatter(props.ice, ice, small ? 170 : 430, (i, p) => {
     const s = 0.16 + Math.pow(Math.random(), 4) * (i % 9 === 0 ? 4.6 : 1.7);
     p.set((Math.random() - 0.5) * 150, -6.4 + (Math.random() - 0.5) * 2.4 - s * 0.35, RING_START - 14 - Math.random() * len);
     if (Math.abs(p.x) < 4 && s > 0.8) p.x += Math.sign(p.x || 1) * 6;
     return s;
   });
-  const gravel = pebbles();
-  const shards = scatter(gravel, ice, small ? 420 : 1500, (i, p) => {
+  const shards = scatter(props.chips, ice, small ? 420 : 1500, (i, p) => {
     const s = 0.05 + Math.pow(Math.random(), 3) * 0.30;
     p.set((Math.random() + Math.random() - 1) * 62, -6.1 + (Math.random() + Math.random() - 1) * 1.7, RING_START - 14 - Math.random() * len);
     return s;
   });
+  [...chunks.children, ...shards.children].forEach((m) => (m.renderOrder = 8));
   group.add(chunks, shards);
 
   // --- satellites ---
+  const fleet = createFleet(stage, props.parts, PLATES, seen);
+  group.add(fleet.group);
   const plates = [];
-  const W = small ? 640 : 1024;
-  const H = Math.round(W * 0.4378);
+  const W = small ? 768 : 1152;
+  const H = Math.round(W / 2.202);
   const tone = ["#00e5ff", "#ff3ec9", "#a78bfa", "#5eead4"];
+  const pane = new THREE.PlaneGeometry(4.14, 1.88);
   for (let i = 0; i < PLATES; i++) {
-    const g = props.clone("sat");
-    const wing = props.clone("wing");
-    g.add(wing);
     const face = sign(W, H, () => {});
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.02, 1.76),
-      new THREE.MeshBasicMaterial({ map: face.texture, color: new THREE.Color(1.15, 1.15, 1.15), transparent: true })
-    );
-    m.position.z = 0.022; // the display faces the way we come from
-    m.renderOrder = 3;
-    g.add(m);
+    const glass = surface(grain, { color: 0x04050c, roughness: 0.10, wear: 0, grime: 0, occlusion: 0, detail: 0, fog: 0.0042, vary: false, show: seen });
+    glass.emissive.set(0xffffff);
+    glass.emissiveMap = face.texture;
+    const m = new THREE.Mesh(pane, glass);
+    m.matrixAutoUpdate = false;
+    m.visible = false;
     const side = i % 2 ? 1 : -1;
-    wing.scale.x = side;
-    g.userData = { i, side, face, screen: m, hover: 0, base: new THREE.Vector3(side * 4.7, 0.55 + Math.sin(i * 2.4) * 0.75, RING_START - 20 - i * PLATE_STEP) };
-    plates.push(g);
-    group.add(g);
+    m.userData = {
+      i, side, face, hover: 0, matrix: new THREE.Matrix4(), lean: 0,
+      base: new THREE.Vector3(side * 4.7, 0.55 + Math.sin(i * 2.4) * 0.75, RING_START - 20 - i * PLATE_STEP),
+    };
+    plates.push(m);
+    group.add(m);
   }
   const offCopy = onStageCopy((copy) => {
     if (!copy.certs) return;
-    plates.forEach((g) => {
-      const { i, face } = g.userData;
+    plates.forEach((m) => {
+      const { i, face } = m.userData;
       const cert = copy.certs[i];
-      g.userData.ready = !!cert;
+      m.userData.ready = !!cert;
       if (!cert) return;
-      const ctx = face.canvas.getContext("2d");
-      const k = W / 1024;
-      const accent = tone[i % 4];
-      const bg = ctx.createLinearGradient(0, 0, W, H);
-      bg.addColorStop(0, "#0b1430");
-      bg.addColorStop(1, "#070918");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = accent;
-      ctx.fillRect(0, 0, 12 * k, H);
-      ctx.font = `500 ${30 * k}px ${MONO}`;
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(`${String(i + 1).padStart(2, "0")} / ${copy.certs.length}`, 56 * k, 74 * k);
-      ctx.fillStyle = "rgba(255,255,255,0.55)";
-      ctx.textAlign = "right";
-      ctx.fillText("SoftUni", W - 48 * k, 74 * k);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#ffffff";
-      let size = 92 * k;
-      let lines;
-      do {
-        ctx.font = `700 ${size}px ${DISPLAY}`;
-        lines = wrap(ctx, cert.name.replace(" — ", " "), W - 112 * k);
-        size -= 4 * k;
-      } while ((lines.length > 3 || lines.length * size * 1.08 > H * 0.60 || lines.some((l) => ctx.measureText(l).width > W - 104 * k)) && size > 30 * k);
-      size += 4 * k;
-      const top = H * 0.60 - (lines.length - 1) * size * 0.52;
-      lines.forEach((l, n) => ctx.fillText(l, 54 * k, top + n * size * 1.06 + size * 0.2));
-      ctx.fillStyle = accent;
-      ctx.fillRect(56 * k, H - 46 * k, 120 * k, 5 * k);
+      certificate(face.canvas.getContext("2d"), W, H, { ...cert, index: i, total: copy.certs.length, holder: "Peter Monev", accent: tone[i % 4], other: tone[(i + 1) % 4] }, { wrap, MONO, DISPLAY });
       face.texture.needsUpdate = true;
     });
   });
 
   const eye = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  const euler = new THREE.Euler();
+  const quat = new THREE.Quaternion();
+  const face = new THREE.Matrix4().makeTranslation(0, 0, 0.0165); // the display faces the way we come from
+  const seenNow = [];
   return {
     group,
     plates,
@@ -254,8 +233,8 @@ export function createOrbit(stage, props) {
     layout(route) {
       group.position.set(route.base[0], route.base[1], 0);
       const tall = route.tall;
-      plates.forEach((g) => {
-        const { i, side, base } = g.userData;
+      plates.forEach((m) => {
+        const { i, side, base } = m.userData;
         if (tall) base.set(side * 0.62, 1.5 + (i % 2) * 0.9, base.z);
         else base.set(side > 0 ? 4.9 : -4.1, side > 0 ? 0.9 + Math.sin(i * 2.4) * 0.5 : 1.9 + Math.sin(i * 2.4) * 0.5, base.z);
       });
@@ -269,27 +248,34 @@ export function createOrbit(stage, props) {
       grains.update(eye, this.planet.position, camera, stage.px * 900);
       let now = -1;
       let best = 1e9;
-      plates.forEach((g) => {
-        const s = g.userData;
+      seenNow.length = 0;
+      plates.forEach((m) => {
+        const s = m.userData;
         const ahead = eye.z - s.base.z;
-        g.visible = s.ready && ahead > -3 && ahead < 170;
-        if (!g.visible) return;
+        m.visible = s.ready && ahead > -3 && ahead < 170;
+        if (!m.visible) return;
         // a dozen pixels across out there, so it may as well grow into them
-        g.scale.setScalar(ramp(ahead, 170, 132));
+        size.setScalar(Math.max(1e-3, ramp(ahead, 170, 132)));
         // turn to face whoever is reading, and swing aside as they go by
         const near = ramp(ahead, 40, 9);
         const away = ramp(ahead, 7, 0);
-        g.position.set(s.base.x + s.side * away * 2.6, s.base.y + Math.sin(time * 0.5 + s.i) * 0.10, s.base.z);
-        const yaw = Math.atan2(eye.x - g.position.x, eye.z - g.position.z + 6) * 0.75;
-        g.rotation.set(Math.sin(time * 0.33 + s.i * 1.7) * 0.03, yaw + s.side * 0.10 * (1 - near) - s.side * away * 0.7, Math.sin(time * 0.27 + s.i) * 0.035 + s.side * away * 0.5);
+        at.set(s.base.x + s.side * away * 2.6, s.base.y + Math.sin(time * 0.5 + s.i) * 0.10, s.base.z);
+        const yaw = Math.atan2(eye.x - at.x, eye.z - at.z + 6) * 0.75;
+        euler.set(Math.sin(time * 0.33 + s.i * 1.7) * 0.03, yaw + s.side * 0.10 * (1 - near) - s.side * away * 0.7, Math.sin(time * 0.27 + s.i) * 0.035 + s.side * away * 0.5);
+        s.matrix.compose(at, quat.setFromEuler(euler), size);
+        s.lean = -0.34 + Math.sin(time * 0.11 + s.i * 1.3) * 0.10;
+        seenNow.push(s);
+        m.matrix.multiplyMatrices(s.matrix, face);
+        m.matrixWorldNeedsUpdate = true;
         s.hover += ((active === s.i ? 1 : 0) - s.hover) * Math.min(1, dt * 9);
-        s.screen.material.color.setScalar(0.95 + near * 0.25 + s.hover * 0.75);
+        m.material.emissiveIntensity = 0.95 + near * 0.25 + s.hover * 0.75;
         const d = Math.abs(ahead - READ);
         if (d < best) {
           best = d;
           now = s.i;
         }
       });
+      fleet.place(seenNow);
       return now;
     },
     dispose() {
@@ -303,12 +289,12 @@ export function createOrbit(stage, props) {
       ring.material.dispose();
       chunks.userData.dispose();
       shards.userData.dispose();
-      gravel.forEach((g) => g.dispose());
       ice.dispose();
-      plates.forEach((g) => {
-        g.userData.face.texture.dispose();
-        g.userData.screen.geometry.dispose();
-        g.userData.screen.material.dispose();
+      fleet.dispose();
+      pane.dispose();
+      plates.forEach((m) => {
+        m.userData.face.texture.dispose();
+        m.material.dispose();
       });
     },
   };

@@ -72,6 +72,8 @@ export const UI = {
       viewList: "List",
       showAll: "Show all as a list",
       viewCredential: "SoftUni · view credential",
+      word: "Certificate",
+      diploma: "Diploma",
     },
     skills: {
       eyebrow: "Tech Skills",
@@ -226,6 +228,8 @@ export const UI = {
       viewList: "Списък",
       showAll: "Покажи всички като списък",
       viewCredential: "SoftUni · виж сертификата",
+      word: "Сертификат",
+      diploma: "Диплома",
     },
     skills: {
       eyebrow: "Технологии",

@@ -132,7 +132,7 @@ export function createScript(stage) {
     route = createRoute(tall);
     ship = shipTrack(tall, a);
     ["flight", "orbit", "worlds", "screens"].forEach((n) => stage[n] && stage[n].layout(route));
-    if (stage.station) stage.station.position.set(...route.station);
+    if (stage.station) stage.station.group.position.set(...route.station);
   }
 
   // It would fall behind long before the reader has finished the paragraph
@@ -406,11 +406,8 @@ export function createScript(stage) {
     if (stage.station) {
       const k = ramp(t, at("job1", 0.9), at("job2", 0.75));
       const on = k > 0 && t < at("certificates", 0.12);
-      stage.station.visible = on;
-      if (on) {
-        stage.station.rotation.z = time * 0.035;
-        stage.props.show("station", k);
-      }
+      stage.station.group.visible = on;
+      if (on) stage.station.update(time, k);
     }
     if (stage.orbit) {
       const k = ramp(t, at("education", 0.35), at("education", 1)) * (1 - ramp(t, at("certificates", 0.97), at("skills", 0.02)));

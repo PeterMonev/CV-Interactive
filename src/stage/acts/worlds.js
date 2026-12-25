@@ -506,7 +506,9 @@ export function createWorlds(stage) {
         const d = z - (worldStop(k) - WORLD_AHEAD);
         // First a star, then a disc, then a place: the next one is already in the
         // sky while this one is being read about.
-        const k3 = ramp(d, 560, 430);
+        // The first of them would pass in front of the giant all the while, as a hole
+        // in it, so it waits until the last certificates.
+        const k3 = k ? ramp(d, 560, 430) : ramp(d, 356, 268);
         p.g.visible = d > -60 && k3 > 0.001;
         if (!p.g.visible) return;
         const size = p.g.scale.x;

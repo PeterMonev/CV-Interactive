@@ -33,10 +33,14 @@ export function surface(grain, options = {}) {
     side = THREE.FrontSide,
     occlusion = 1,
     detail = 0,
+    // how far from the middle, for what is a ring: its panels go round with it
+    round = 0,
     fog = 0,
     vein = 0,
     veinColor = 0xff2fb4,
     spin = false,
+    // many of one kind, each with a grain of its own; not for what moves about
+    vary = true,
     time = { value: 0 },
     // for what is not always there: 0 to 1, and it comes out of the sky
     show = null,
@@ -61,6 +65,7 @@ export function surface(grain, options = {}) {
     uLift: { value: 0 },
     uOcc: { value: occlusion },
     uDetail: { value: detail },
+    uRound: { value: round },
     uFog: { value: fog },
     uVein: { value: vein },
     uVeinColor: { value: new THREE.Color(veinColor) },
@@ -88,10 +93,10 @@ export function surface(grain, options = {}) {
         "#include <begin_vertex>",
         `${spin ? "vec3 transformed = spun(position);" : "#include <begin_vertex>"}
         vMask = color.rgb; vLocal = position; vLocalN = normal;
-        #ifdef USE_INSTANCING
+        ${vary ? `#ifdef USE_INSTANCING
           vLocal = position * length(instanceMatrix[0].xyz) + fract(instanceMatrix[3].xyz * 0.13) * 7.0;
           vMask.g = fract(instanceMatrix[3].x * 3.7 + instanceMatrix[3].z);
-        #endif`
+        #endif` : ""}`
       )
       .replace(
         "#include <project_vertex>",
@@ -103,7 +108,7 @@ export function surface(grain, options = {}) {
         "#include <common>",
         `#include <common>
         varying vec3 vMask; varying vec3 vLocal; varying vec3 vLocalN; varying vec3 vSeen;
-        uniform sampler2D tGrain; uniform float uWear, uGrime, uScale, uBump, uLift, uOcc, uDetail, uFog, uVein, uClock;
+        uniform sampler2D tGrain; uniform float uWear, uGrime, uScale, uBump, uLift, uOcc, uDetail, uRound, uFog, uVein, uClock;
         uniform vec3 uVeinColor;
         ${show ? "uniform float uShow;" : ""}
         ${HAZE}
@@ -111,8 +116,8 @@ export function surface(grain, options = {}) {
         // Sub-panels: a random subdivision of the plane, returned as a shade for
         // each piece and a hairline between them. Fades out before it can alias.
         float ph(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        vec2 subpanel(vec2 p) {
-          vec2 fw = fwidth(p) + 1e-5;
+        vec2 subpanel(vec2 p, vec2 fw) {
+          fw += 1e-5;
           float shade = 0.0, line = 0.0, live = 1.0, s = 1.0;
           for (int i = 0; i < 3; i++) {
             vec2 g = p * s;
@@ -120,7 +125,7 @@ export function surface(grain, options = {}) {
             g.x += ph(vec2(row, float(i) * 7.0)) * 3.0;
             vec2 id = vec2(floor(g.x), row), f = fract(g);
             vec2 d = min(f, 1.0 - f) / s;
-            float w = 0.006;
+            float w = 0.0036;
             float e = max(1.0 - smoothstep(w, w + fw.x * 1.4, d.x), 1.0 - smoothstep(w, w + fw.y * 1.4, d.y));
             float vis = 1.0 - smoothstep(0.10, 0.45, max(fw.x, fw.y) * s);
             line = max(line, e * live * vis * w / (w + max(fw.x, fw.y) * 0.8));
@@ -143,7 +148,15 @@ export function surface(grain, options = {}) {
         if (uDetail > 0.0) {
           vec3 an = abs(vLocalN);
           vec2 pp = an.y > an.x && an.y > an.z ? vLocal.xz : (an.x > an.z ? vLocal.zy : vLocal.xy);
-          mSub = subpanel(pp * uDetail);
+          vec2 pw = fwidth(pp);
+          if (uRound > 0.0) {
+            // the angle jumps by a turn somewhere, so how fast it changes is asked of the place
+            vec2 q = vLocal.xy, qx = dFdx(q), qy = dFdy(q);
+            float rr = max(length(q), 1e-3), up = an.z > 0.7071 ? rr : vLocal.z;
+            pp = vec2(atan(q.y, q.x) * uRound, up);
+            pw = vec2((abs(q.x * qx.y - q.y * qx.x) + abs(q.x * qy.y - q.y * qy.x)) / (rr * rr) * uRound, fwidth(up));
+          }
+          mSub = subpanel(pp * uDetail, pw * uDetail);
         }
         // a worn edge thinner than a pixel is not detail, it is glitter
         float foot = length(fwidth(vLocal));
@@ -199,13 +212,35 @@ export function surface(grain, options = {}) {
         ${show ? "gl_FragColor.rgb = arrive(gl_FragColor.rgb, vSeen, uShow);" : ""}`
       );
   };
-  m.customProgramCacheKey = () => `surface-${Kind.name}-${spin}-${!!show}`;
+  m.customProgramCacheKey = () => `surface-${Kind.name}-${spin}-${!!show}-${vary}`;
+  return m;
+}
+
+// More of the same paint: something to do to the colour, something to do to the
+// shape once the normal is known, light that does not come from the lamps, and a
+// last word on all of it together (outgoingLight).
+export function extend(m, key, { uniforms = {}, vertexDeclare = "", vertex = "", declare = "", colour = "", shape = "", light = "", last = "" }) {
+  const first = m.onBeforeCompile;
+  Object.assign(m.userData.u, uniforms);
+  m.onBeforeCompile = (s) => {
+    first(s);
+    s.vertexShader = s.vertexShader.replace("void main() {", `${vertexDeclare}\nvoid main() {`).replace("#include <fog_vertex>", `${vertex}\n#include <fog_vertex>`);
+    s.fragmentShader = s.fragmentShader
+      .replace("void main() {", `${declare}\nvoid main() {`)
+      .replace("#include <alphamap_fragment>", `${colour}\n#include <alphamap_fragment>`)
+      .replace("#include <clearcoat_normal_fragment_begin>", `${shape}\n#include <clearcoat_normal_fragment_begin>`)
+      .replace("#include <lights_fragment_begin>", `${light}\n#include <lights_fragment_begin>`)
+      .replace("#include <opaque_fragment>", `${last}\n#include <opaque_fragment>`);
+  };
+  const was = m.customProgramCacheKey;
+  m.customProgramCacheKey = () => `${was()}-${key}`;
   return m;
 }
 
 // Lit strips. The pulse runs along the hull from the cockpit to the engines,
-// the way a request would.
-export function glow(hex, gain, { pulse = 0, time, show = { value: 1 } }) {
+// the way a request would. turns: on a ring it runs round instead, so many at a
+// time; -1 is along the axis, but away from whoever is coming.
+export function glow(hex, gain, { pulse = 0, time, show = { value: 1 }, turns = 0 }) {
   const m = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(hex) },
@@ -213,21 +248,29 @@ export function glow(hex, gain, { pulse = 0, time, show = { value: 1 } }) {
       uTime: time,
       uPulse: { value: pulse },
       uPhase: { value: 0 },
+      uTurns: { value: turns },
       uShow: show,
       ...heaven,
     },
     vertexShader: /* glsl */ `
-      varying float vS; varying vec3 vSeen;
+      varying float vS; varying vec2 vS2; varying vec3 vSeen;
       uniform float uPhase;
-      void main() { vS = position.z + uPhase; vec4 mv = modelViewMatrix * vec4(position, 1.0); vSeen = transpose(mat3(viewMatrix)) * mv.xyz; gl_Position = projectionMatrix * mv; }
+      void main() {
+        vS = position.z + uPhase; vS2 = position.xy;
+        vec4 at = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          at = instanceMatrix * at;
+        #endif
+        vec4 mv = modelViewMatrix * at; vSeen = transpose(mat3(viewMatrix)) * mv.xyz; gl_Position = projectionMatrix * mv;
+      }
     `,
     fragmentShader: /* glsl */ `
-      varying float vS; varying vec3 vSeen;
+      varying float vS; varying vec2 vS2; varying vec3 vSeen;
       uniform vec3 uColor;
-      uniform float uGain, uTime, uPulse, uShow;
+      uniform float uGain, uTime, uPulse, uShow, uTurns;
       ${HEAVEN}
       void main() {
-        float w = fract(vS * 0.16 - uTime * 0.42);
+        float w = fract((uTurns > 0.0 ? atan(vS2.y, vS2.x) * 0.15915494 * uTurns : vS * (uTurns < 0.0 ? -0.0833333 : 0.16)) - uTime * 0.42);
         float p = pow(w, 14.0) * 5.0 + pow(w, 60.0) * 9.0;
         gl_FragColor = vec4(uColor * uGain * (1.0 + p * uPulse), 1.0);
         gl_FragColor.rgb = arrive(gl_FragColor.rgb, vSeen, uShow);
