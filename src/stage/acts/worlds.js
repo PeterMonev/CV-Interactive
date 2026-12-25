@@ -1,205 +1,241 @@
 import * as THREE from "three";
-import { bake } from "../bake.js";
-import { heaven, HEAVEN } from "../sky.js";
-import { NOISE3, atmosphere } from "../planet.js";
+import { createGlobe, dressWorlds } from "../globe.js";
 import { sign, MONO } from "../props.js";
 import { WORLD_AHEAD, worldStop } from "../route.js";
 import { onStageCopy } from "../copy.js";
 import { ramp } from "../timeline.js";
 
 // Skills: five worlds, one for each field, and none of them is a sphere with a
-// different colour on it. Languages is written over in code, Frontend is all
-// surface, Backend is what burns underneath, Databases is laid down in strata,
-// and Tools is a machine.
+// different colour on it. The cities of Languages are written in code, Frontend
+// is all surface, Backend is what burns underneath, Databases is laid down in
+// strata, and Tools is one machine from pole to pole.
 
 const R = 26;
 
-const VERT = /* glsl */ `
-  varying vec2 vUv; varying vec3 vW; varying vec3 vN; varying vec3 vBall;
-  void main() {
-    vUv = uv; vBall = normal;
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }
-`;
-
-const HEAD = /* glsl */ `
-  varying vec2 vUv; varying vec3 vW; varying vec3 vN; varying vec3 vBall;
-  uniform sampler2D tMap, tWisps, tGrain, tCode;
-  uniform vec3 uSun, uTone, uTone2; uniform float uTime, uWake, uShow;
-  uniform mat3 uSpin;
-  ${HEAVEN}
+const HASH = /* glsl */ `
   float h1(float p) { return fract(sin(p * 91.345) * 47453.5453); }
   float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 `;
 
-const BODY = [
-  // 0 — languages: rows of source, each running at its own pace
-  /* glsl */ `
-    float rows = 46.0;
-    float y = vUv.y * rows, row = floor(y), fy = fract(y);
-    float lat = (vUv.y - 0.5) * 3.14159;
-    float reps = max(1.0, floor(3.4 * cos((row + 0.5) / rows * 3.14159 - 1.5708) + 0.5));
-    float dir = h1(row) > 0.5 ? 1.0 : -1.0;
-    float x = vUv.x * reps + uTime * dir * (0.004 + 0.010 * h1(row + 3.0));
-    float line = mod(row * 7.0 + floor(h1(row) * 40.0), 32.0);
-    float code = textureGrad(tCode, vec2(x, (line + fy) / 32.0), vec2(dFdx(vUv.x * reps), dFdx(y) / 32.0), vec2(dFdy(vUv.x * reps), dFdy(y) / 32.0)).r;
-    float pole = smoothstep(1.36, 1.0, abs(lat));
-    vec3 ink = h1(row + 9.0) > 0.72 ? vec3(0.10, 0.80, 1.0) : (h1(row + 9.0) > 0.46 ? vec3(1.0, 0.22, 0.72) : vec3(0.52, 0.32, 1.0));
-    float beam = pow(0.5 + 0.5 * sin(vUv.x * 6.2831 - uTime * 0.35), 24.0);
-    vec4 w = texture2D(tWisps, vUv * vec2(4.0, 2.0));
-    vec3 base = mix(vec3(0.020, 0.010, 0.060), vec3(0.085, 0.040, 0.21), w.b);
-    vec3 col = base * (day * 1.9 + 0.10);
-    col += uTone * spec * 0.35;
-    col += ink * code * pole * (0.55 + 1.5 * h1(row + 21.0) + beam * 5.0) * (1.15 - day * 0.45) * uWake;
-    col += uTone * (1.0 - smoothstep(0.0, 0.05, abs(fy - 0.02))) * 0.02;
-  `,
-  // 1 — frontend: water, weather, light
-  /* glsl */ `
-    vec4 m = texture2D(tMap, vUv);
-    vec4 w = mix(vec4(0.5), texture2D(tWisps, vUv * vec2(10.0, 5.0)), smoothstep(0.97, 0.80, abs(vP.y)));
-    float drift = uTime * 0.0012;
-    float cl = texture2D(tMap, vUv + vec2(drift, 0.0)).g + (w.a - 0.5) * 0.14;
-    float cloud = smoothstep(0.515, 0.74, cl);
-    float sh = smoothstep(0.50, 0.70, texture2D(tMap, vUv + vec2(drift - 0.006, 0.004)).g);
-    float land = smoothstep(0.555, 0.575, m.r + (w.b - 0.5) * 0.03);
-    float shelf = smoothstep(0.46, 0.56, m.r);
-    vec3 sea = mix(vec3(0.004, 0.055, 0.17), vec3(0.02, 0.62, 0.78), shelf * shelf);
-    vec3 ground = mix(vec3(0.16, 0.04, 0.30), vec3(0.82, 0.16, 0.52), m.b);
-    vec3 c = mix(sea, ground, land);
-    vec3 col = c * (day * 1.55 * (1.0 - sh * 0.45 * (1.0 - cloud)) + 0.02);
-    float rough = texture2D(tGrain, vUv * vec2(60.0, 30.0) + uTime * 0.004).r;
-    col += vec3(0.75, 0.96, 1.0) * pow(max(dot(n, h), 0.0), 90.0) * (1.0 - land) * (1.0 - cloud) * day * (1.4 + rough * 2.6);
-    col = mix(col, mix(vec3(0.42, 0.62, 1.0), vec3(0.86, 0.96, 1.0), cloud) * (day * 0.92 + 0.012), cloud * 0.94);
-    // aurora round both poles
-    float a = abs(vP.y);
-    float lon = vUv.x * 6.2831853;
-    float bend = sin(lon * 3.0 + uTime * 0.10) * 0.016 + sin(lon * 7.0 - uTime * 0.16) * 0.009 + sin(lon * 13.0 + uTime * 0.22) * 0.004;
-    float off = a - 0.885 - bend;
-    float fold = 0.55 + 0.45 * sin(lon * 31.0 + sin(lon * 5.0 + uTime * 0.2) * 4.0);
-    float veil = exp(-off * off * 9000.0) * 1.5 + exp(-abs(off) * 34.0) * 0.42 * fold;
-    col += mix(vec3(0.05, 1.0, 0.70), vec3(0.75, 0.20, 1.0), smoothstep(0.0, 0.05, off)) * veil * (1.0 - day * 0.85) * uWake * 1.5;
-  `,
-  // 2 — backend: a crust with the work showing through
-  /* glsl */ `
-    vec2 e = vec2(1.0 / 1024.0, 1.0 / 512.0);
-    vec4 m = texture2D(tMap, vUv);
-    float hx = texture2D(tMap, vUv + vec2(e.x, 0.0)).r - texture2D(tMap, vUv - vec2(e.x, 0.0)).r;
-    float hy = texture2D(tMap, vUv + vec2(0.0, e.y)).r - texture2D(tMap, vUv - vec2(0.0, e.y)).r;
-    vec3 T = normalize(uSpin * vec3(vP.z, 0.0, -vP.x) + 1e-5), Bt = cross(n, T);
-    vec3 nn = normalize(n + (T * hx - Bt * hy) * 3.4);
-    float d2 = max(dot(nn, uSun), 0.0);
-    vec4 w = texture2D(tWisps, vUv * vec2(12.0, 6.0));
-    vec3 rock = mix(vec3(0.020, 0.010, 0.030), vec3(0.16, 0.065, 0.15), m.r) * (0.6 + w.b * 0.8);
-    float flow = texture2D(tMap, vUv + vec2(uTime * 0.0006, 0.0)).b;
-    float crack = pow(smoothstep(0.60, 0.98, m.g + (w.b - 0.5) * 0.10), 1.7);
-    float pool = smoothstep(0.40, 0.24, m.r);
-    float heat = clamp(crack + pool * 0.85, 0.0, 1.0);
-    float beat = 0.72 + 0.28 * sin(uTime * 1.3 + flow * 18.0);
-    vec3 lava = mix(vec3(0.75, 0.0, 0.30), vec3(1.0, 0.10, 0.52), smoothstep(0.05, 0.5, heat));
-    lava = mix(lava, vec3(1.0, 0.62, 0.62), smoothstep(0.55, 1.0, heat));
-    vec3 col = rock * (d2 * 2.3 + 0.04);
-    col += lava * heat * (1.5 + 3.4 * heat) * beat * uWake;
-    col += vec3(1.0, 0.05, 0.42) * smoothstep(0.30, 0.85, m.g) * 0.10 * uWake;
-  `,
-  // 3 — databases: strata, with the seams lit
-  /* glsl */ `
-    float lat = asin(clamp(vP.y, -1.0, 1.0));
-    vec4 w = texture2D(tWisps, vUv * vec2(3.0, 1.0));
-    vec4 g = texture2D(tGrain, vUv * vec2(16.0, 3.0));
-    float k = lat / 3.14159 * 34.0;
-    float id = floor(k), f = fract(k);
-    float wide = h1(id);
-    float turn = uTime * (h1(id + 5.0) - 0.5) * 0.045;
-    float lip = smoothstep(0.0, 0.09, f) * smoothstep(1.0, 0.86, f);
-    vec3 up = normalize(uSpin * vec3(0.0, 1.0, 0.0));
-    vec3 nn = normalize(n + up * ((1.0 - smoothstep(0.0, 0.16, f)) * -0.9 + smoothstep(0.80, 1.0, f) * 0.9));
-    float d2 = smoothstep(-0.05, 0.95, dot(nn, uSun));
-    vec3 a = mix(vec3(0.004, 0.040, 0.070), vec3(0.02, 0.30, 0.31), wide * wide);
-    a = mix(a, vec3(0.32, 0.72, 0.70), step(0.86, h1(id + 2.0)) * 0.55);
-    a = mix(a, vec3(0.30, 0.03, 0.36), step(0.80, h1(id + 12.0)) * 0.9);
-    // records along each layer
-    float cx = (vUv.x + turn) * floor(380.0 * max(0.2, cos((id + 0.5) / 34.0 * 3.14159)));
-    float cell = floor(cx);
-    float rec = step(0.55, h2(vec2(cell, id))) * smoothstep(0.02, 0.16, fract(cx)) * smoothstep(0.98, 0.84, fract(cx)) * step(0.30, f) * step(f, 0.70);
-    float px = fwidth(cx);
-    rec *= 1.0 - smoothstep(0.35, 0.9, px);
-    vec3 col = a * (d2 * 1.75 * mix(0.25, 1.0, lip) + 0.03) * (0.70 + g.r * 0.6);
-    col += uTone * spec * 0.35 * lip;
-    float live = step(0.90, h2(vec2(cell + floor(uTime * (1.0 + wide * 3.0)), id * 3.0)));
-    col += mix(vec3(0.10, 0.95, 0.75), vec3(1.0, 0.25, 0.75), step(0.93, h2(vec2(cell, id + 40.0)))) * rec * (0.10 + live * 2.4) * (1.25 - day * 0.6) * uWake;
-    col += vec3(0.10, 1.0, 0.78) * (1.0 - smoothstep(0.0, 0.07, min(f, 1.0 - f))) * (0.12 + 0.88 * step(0.72, wide)) * 0.95 * uWake;
-  `,
-  // 4 — tools: plate on plate on plate, and somebody on shift
-  /* glsl */ `
-    vec3 an = abs(vP);
-    vec3 face = an.x > an.y && an.x > an.z ? vP.zyx : (an.y > an.z ? vP.xzy : vP);
-    vec2 q = face.xy / max(abs(face.z), 1e-3);
-    q = atan(q) * 1.2732;
-    float fid = (an.x > an.y && an.x > an.z ? 1.0 : (an.y > an.z ? 2.0 : 3.0)) * sign(face.z);
-    float shade = 0.0, seam = 0.0, live = 1.0, s = 3.0, lights = 0.0;
-    vec2 fw = fwidth(q);
-    if (max(fw.x, fw.y) > 0.2) fw = vec2(0.02);
-    for (int i = 0; i < 4; i++) {
-      vec2 gq = q * s;
-      vec2 id = floor(gq), f = fract(gq);
-      vec2 d = min(f, 1.0 - f) / s;
-      float wd = 0.0075 / (1.0 + float(i));
-      float l = max(1.0 - smoothstep(wd, wd + fw.x * 1.5, d.x), 1.0 - smoothstep(wd, wd + fw.y * 1.5, d.y));
-      float vis = 1.0 - smoothstep(0.12, 0.5, max(fw.x, fw.y) * s);
-      seam = max(seam, l * live * vis);
-      shade += (h2(id + fid * 17.0 + float(i) * 5.0) - 0.5) * live * vis / (1.0 + float(i) * 0.4);
-      live *= step(0.36, h2(id * 1.3 + fid * 7.0 + float(i) * 11.0));
-      s *= 2.0;
-    }
-    vec2 lq = q * 84.0;
-    vec2 lid = floor(lq);
-    float lvis = 1.0 - smoothstep(0.25, 0.9, max(fw.x, fw.y) * 84.0);
-    float town = smoothstep(0.42, 0.70, texture2D(tWisps, vUv * vec2(3.0, 1.5) + 0.2).b);
-    lights = step(0.80, h2(lid + fid * 3.0)) * smoothstep(0.5, 0.2, length(fract(lq) - 0.5)) * lvis + (1.0 - lvis) * 0.10;
-    lights *= town;
-    // three great wells, sunk into the shell
-    float well = 0.0, rim = 0.0;
-    for (int i = 0; i < 3; i++) {
-      vec3 c = normalize(vec3(sin(float(i) * 2.2 + 0.4), 0.42 * cos(float(i) * 1.7), cos(float(i) * 2.2 + 0.4)));
-      float r = acos(clamp(dot(vP, c), -1.0, 1.0));
-      well = max(well, smoothstep(0.235, 0.225, r));
-      rim = max(rim, exp(-pow((r - 0.232) * 150.0, 2.0)) + exp(-pow((r - 0.150) * 190.0, 2.0)) * 0.7 + exp(-pow((r - 0.075) * 190.0, 2.0)) * 0.5);
-    }
-    vec3 metal = mix(vec3(0.022, 0.020, 0.040), vec3(0.26, 0.17, 0.17), clamp(0.40 + shade * 0.95, 0.0, 1.0));
-    metal = mix(metal, vec3(0.42, 0.13, 0.05), step(0.93, h2(floor(q * 6.0) + fid * 31.0)) * 0.8);
-    metal *= mix(1.0, 0.18, well);
-    vec3 col = metal * (day * 1.7 + 0.05) * (1.0 - seam * 0.78);
-    col += vec3(1.0, 0.72, 0.42) * spec * (0.55 + shade) * 0.9 * (1.0 - seam);
-    vec3 lamp = mix(vec3(1.0, 0.55, 0.14), vec3(1.0, 0.16, 0.62), step(0.66, h2(lid * 1.9 + 5.0)));
-    col += lamp * lights * 4.2 * (1.06 - day) * uWake;
-    col += vec3(1.0, 0.42, 0.12) * seam * town * 0.9 * (1.06 - day) * uWake;
-    col += vec3(1.0, 0.36, 0.20) * rim * (1.2 + 0.5 * sin(uTime * 1.6)) * uWake;
-    col += vec3(1.0, 0.20, 0.55) * well * 0.10 * uWake;
-  `,
-];
+// 0 — languages: by night it can be seen what the towns are made of
+const SPEECH = /* glsl */ `
+  uniform sampler2D tCode;
+  ${HASH}
+  float landAt(vec2 at) { return texture2D(tA, vec2(at.x + 0.37, 1.0 - at.y)).r; }
+  vec3 surface() {
+    vec4 g1 = texture2D(tGrain, vUv * vec2(46.0, 23.0));
+    float g2 = texture2D(tGrain, vUv * vec2(142.0, 71.0) + 0.37).g;
+    float raw = landAt(vUv);
+    float dry = smoothstep(0.112, 0.140, raw + (g2 - 0.5) * 0.02 * soft);
+    float slope = clamp(1.0 + (raw - landAt(vUv + slide(Along * 0.004))) * 8.0, 0.35, 1.7);
 
-const FOOT = (i) => /* glsl */ `
-  void main() {
-    vec3 n = normalize(vN), v = normalize(cameraPosition - vW), vP = normalize(vBall);
-    vec3 h = normalize(uSun + v);
-    float nl = dot(n, uSun);
-    float day = smoothstep(-0.12, 0.85, nl);
-    float spec = pow(max(dot(n, h), 0.0), 34.0) * smoothstep(-0.05, 0.2, nl);
-    ${BODY[i]}
-    float fr = pow(1.0 - max(dot(n, v), 0.0), 3.2);
-    col += mix(uTone, uTone2, smoothstep(0.3, -0.5, nl)) * fr * (0.35 + 1.1 * smoothstep(-0.5, 0.6, nl));
-    gl_FragColor = vec4(arrive(col, vW - cameraPosition, uShow), 1.0);
+    float rows = 42.0, y = vUv.y * rows, row = floor(y), fy = y - row;
+    float reps = max(1.0, floor(3.1 * cos((row + 0.5) / rows * 3.14159 - 1.5708) + 0.5));
+    float x = vUv.x * reps + h1(row + 7.0) + uTime * (h1(row) > 0.5 ? 1.0 : -1.0) * (0.0012 + 0.0030 * h1(row + 3.0));
+    float line = mod(row * 7.0 + floor(h1(row) * 40.0), 32.0);
+    vec2 at = vec2(x, (line + fy) / 32.0), dx = vec2(dFdx(vUv.x) * reps, dFdx(y) / 32.0), dy = vec2(dFdy(vUv.x) * reps, dFdy(y) / 32.0);
+    vec3 code = textureGrad(tCode, at, dx, dy).rgb, haze = textureGrad(tCode, at, dx * 7.0, dy * 7.0).rgb;
+    code *= code;
+    // some of the land is all lamps and some of it is still asleep
+    float busy = dry * (0.30 + 0.70 * smoothstep(0.36, 0.60, texture2D(tGrain, vUv * vec2(3.0, 1.5) + 0.13).r)) * smoothstep(0.16, 0.42, cosLat);
+    float dark = night() * uWake;
+    vec3 lamps = (code * (1.15 + 1.5 * g2) * 1.75 + haze * haze * 0.70 + vec3(1.0, 0.62, 0.72) * smoothstep(0.60, 0.80, g2) * smoothstep(0.45, 0.62, g1.r) * 0.16) * busy * dark;
+
+    vec3 sea = mix(vec3(0.0035, 0.0065, 0.0340), vec3(0.012, 0.034, 0.090), smoothstep(0.03, 0.12, raw));
+    vec3 soil = mix(vec3(0.120, 0.070, 0.190), vec3(0.460, 0.330, 0.480), smoothstep(0.14, 0.62, raw + (g1.r - 0.5) * 0.26 * soft));
+    // by day the streets are lines cut into the plain
+    soil *= 1.0 - 0.42 * max(code.r, max(code.g, code.b));
+    vec2 drift = vec2(uTime * 0.0005 + 0.11, 0.0);
+    vec3 lit = mix(sea, soil * slope, dry) * (sunlight(0.0) * max(mu, 0.0) * (1.0 - 0.72 * shaded(drift, 0.40, 0.92, 0.010)) + dome());
+    vec3 h = normalize(S + V);
+    lit += sunlight(0.0) * (pow(max(dot(N, h), 0.0), 500.0) * 0.9 + pow(max(dot(N, h), 0.0), 70.0) * 0.10) * (1.0 - dry) * (0.5 + g1.g) * smoothstep(-0.02, 0.05, mu);
+    vec3 col = lit + lamps + mix(vec3(0.0016, 0.0026, 0.0130), vec3(0.0170, 0.0115, 0.0360) * (0.35 + raw + g1.r * 0.4) * slope, dry);
+    vec4 w = weather(drift, 0.40, 0.92, 0.010, (haze * busy * 0.75 + vec3(0.046, 0.042, 0.110)) * dark);
+    return mix(col, w.rgb, w.a * 0.84);
   }
 `;
 
-const TONES = [
-  [0x7a4dff, 0xff3cc0, 0x8b5cf6],
-  [0x18c8ff, 0x7a5cff, 0x00e5ff],
-  [0xff1f7a, 0xff5a3c, 0xff3ec9],
-  [0x1fe6b8, 0x18a0ff, 0x5eead4],
-  [0xff9a3c, 0xff2f8c, 0xfbbf24],
+// 1 — frontend: water, weather, light
+const GLASS = /* glsl */ `
+  vec3 surface() {
+    vec4 g1 = texture2D(tGrain, vUv * vec2(46.0, 23.0));
+    float g2 = texture2D(tGrain, vUv * vec2(142.0, 71.0) + 0.37).g;
+    float raw = texture2D(tA, vUv).r;
+    float dry = smoothstep(0.44, 0.50, raw + (g2 - 0.5) * 0.02 * soft), hill = max(raw - 0.5, 0.0) * 2.0;
+    float slope = clamp(1.0 + (raw - texture2D(tA, vUv + slide(Along * 0.0030)).r) * 15.0, 0.25, 1.85);
+    vec3 sea = mix(vec3(0.0010, 0.0120, 0.0700), vec3(0.0020, 0.0800, 0.2300), smoothstep(0.03, 0.22, raw));
+    float shoal = smoothstep(0.17, 0.43, raw);
+    sea = mix(sea, vec3(0.006, 0.470, 0.500), shoal * shoal * (0.75 + 0.5 * g1.r));
+    sea = mix(sea, vec3(0.330, 0.760, 0.660), smoothstep(0.385, 0.45, raw) * 0.75);
+    vec3 wood = mix(vec3(0.090, 0.006, 0.070), vec3(0.560, 0.060, 0.260), smoothstep(0.28, 0.72, g1.r * 0.45 + g2 * 0.25 + texture2D(tGrain, vUv * vec2(9.0, 4.5)).r * 0.30));
+    vec3 soil = mix(vec3(0.800, 0.640, 0.500), wood, smoothstep(0.015, 0.085, hill + (g1.r - 0.5) * 0.10 * soft));
+    soil = mix(soil, vec3(0.360, 0.215, 0.300), smoothstep(0.24, 0.50, hill + (g1.r - 0.5) * 0.20 * soft));
+    soil = mix(soil, vec3(0.880, 0.900, 0.960), smoothstep(0.66, 0.84, hill + (g2 - 0.5) * 0.12));
+    vec2 drift = vec2(uTime * 0.0006 + 0.52, 0.0);
+    float under = shaded(drift, 0.34, 0.94, 0.010);
+    vec3 col = mix(sea, soil * slope, dry) * (sunlight(0.0) * max(mu, 0.0) * (1.0 - 0.70 * under) + dome());
+    // the sun lies on open water, in as many pieces as there are waves
+    float nh = max(dot(N, normalize(S + V)), 0.0);
+    col += sunlight(0.0) * (pow(nh, 1500.0) * 0.8 * (0.4 + 1.2 * g2) + pow(nh, 160.0) * 0.17 * (0.3 + 1.4 * g2) + pow(nh, 24.0) * 0.045) * (1.0 - dry) * (1.0 - under) * smoothstep(-0.02, 0.05, mu);
+    col += mix(vec3(0.0010, 0.0030, 0.0105), vec3(0.0060, 0.0040, 0.0110), dry);
+    vec4 w = weather(drift, 0.34, 0.94, 0.010, vec3(0.010, 0.015, 0.032) * night());
+    col = mix(col, w.rgb, w.a * 0.95);
+    // Aurora: an oval round the pole, hung in folds from sixty miles up.
+    float dark = 1.0 - smoothstep(-0.18, 0.16, mu);
+    if (dark > 0.0) {
+      vec3 M = normalize(vec3(0.16, 0.97, -0.18)), X = normalize(cross(M, vec3(0.0, 0.0, 1.0))), Y = cross(M, X), glow = vec3(0.0);
+      for (int i = 0; i < 5 * uOne; i++) {
+        float k = float(i) / 4.0;
+        vec3 p = normalize(N + (V - N * nv) * (0.010 + 0.042 * k) / max(nv, 0.12));
+        float q = abs(dot(p, M)), lon = atan(dot(p, X), dot(p, Y)) * 0.15915494;
+        float bend = (textureLod(tGrain, vec2(lon * 2.0, uTime * 0.003), 3.0).r - 0.5) * 0.12 + (textureLod(tGrain, vec2(lon * 6.0, 0.4 + uTime * 0.005), 2.0).r - 0.5) * 0.035;
+        float off = (q - 0.905 - bend) * 46.0;
+        float fold = textureLod(tGrain, vec2(lon * 34.0, 0.7 + uTime * 0.012), 1.0).r;
+        glow += mix(vec3(0.03, 1.00, 0.52), vec3(0.80, 0.10, 0.90), k * k) * (exp(-off * off) + exp(-abs(off) * 0.55) * 0.16) * (0.25 + 1.5 * smoothstep(0.35, 0.75, fold)) * (1.0 - 0.55 * k);
+      }
+      col += glow * dark * uWake * 0.26;
+    }
+    return col;
+  }
+`;
+
+// 2 — backend: a crust with the work showing through
+const FORGE = /* glsl */ `
+  float highAt(vec2 at) { return texture2D(tB, at).r; }
+  vec3 surface() {
+    vec4 g1 = texture2D(tGrain, vUv * vec2(46.0, 23.0));
+    float g2 = texture2D(tGrain, vUv * vec2(142.0, 71.0) + 0.37).g;
+    float h = highAt(vUv);
+    vec2 e = vec2(1.0 / 2048.0, 1.0 / 1024.0);
+    float hx = highAt(vUv + vec2(e.x, 0.0)) - highAt(vUv - vec2(e.x, 0.0)), hy = highAt(vUv + vec2(0.0, e.y)) - highAt(vUv - vec2(0.0, e.y));
+    vec3 lean = normalize(N - (East * hx / max(cosLat, 0.2) + North * hy) * 7.5 + ((g1.rgb - 0.5) * 0.10 + (g2 - 0.5) * 0.10) * soft);
+    float face = max(dot(lean, S), 0.0) * smoothstep(-0.03, 0.05, mu);
+    // Low light and high mountains: whatever stands between this place and the
+    // sun. The ground is thirty times as rough as it would be.
+    float far_ = length(S - N * mu), climb = mu / max(far_, 1e-3), open = 1.0;
+    for (int i = 1; i <= HOPS * uOne; i++) {
+      float l = 0.0030 * float(i) * (0.6 + 0.4 * float(i));
+      open = min(open, 1.0 - smoothstep(0.0, 0.05, highAt(vUv + slide(Along * l)) - h - l * max(climb, 0.0) / 0.040));
+    }
+    float heat = texture2D(tA, vUv).r, near_ = texture2D(tA, vUv, 3.0).r, wide = texture2D(tA, vUv, 5.4).r;
+    vec3 rock = mix(vec3(0.030, 0.021, 0.034), vec3(0.310, 0.200, 0.235), smoothstep(0.28, 0.72, h + (g1.r - 0.5) * 0.20 * soft));
+    rock *= 0.70 + 0.60 * g2;
+    rock = mix(rock, vec3(0.020, 0.012, 0.018), smoothstep(0.05, 0.45, near_)); // burnt round the edges
+    vec3 col = rock * (sunlight(0.0) * face * open + dome());
+    // it breathes: what comes up here went down somewhere else
+    float beat = 0.82 + 0.18 * sin(uTime * 0.9 + texture2D(tGrain, vUv * vec2(2.0, 1.0)).r * 26.0);
+    float hot = clamp(heat * (0.72 + 0.56 * g2) * beat, 0.0, 1.0);
+    vec3 fire = mix(vec3(0.30, 0.000, 0.055), vec3(1.00, 0.050, 0.200), smoothstep(0.06, 0.42, hot));
+    fire = mix(fire, vec3(1.00, 0.360, 0.220), smoothstep(0.36, 0.72, hot));
+    fire = mix(fire, vec3(1.00, 0.860, 0.620), smoothstep(0.70, 1.00, hot));
+    col += fire * hot * (0.55 + 4.6 * hot * hot) * uWake;
+    col += (vec3(1.00, 0.060, 0.190) * near_ * near_ * 0.55 + vec3(0.90, 0.030, 0.200) * wide * wide * 0.40) * (0.35 + rock * 3.0) * uWake;
+    // ash, black from above and red from below
+    vec2 drift = vec2(uTime * 0.0009 + 0.31, 0.0);
+    vec4 w = weather(drift, 0.55, 1.05, 0.012, vec3(0.0));
+    vec3 ash = w.rgb * vec3(0.150, 0.115, 0.130) + vec3(0.85, 0.035, 0.120) * (near_ * 0.10 + wide * 0.16) * uWake + vec3(0.0030, 0.0018, 0.0040);
+    return mix(col, ash, w.a * 0.86);
+  }
+`;
+
+// 3 — databases: strata, laid down one on another, and platters round them
+const GROOVES = /* glsl */ `
+  float n1(float p) { float i = floor(p), f = fract(p); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+  // how much there is at this distance; px is how much of it one pixel covers
+  float iceAt(float k, float px) {
+    float a = 0.20 + 0.80 * smoothstep(0.12, 0.78, n1(k * 15.0 + 3.0));
+    a += (n1(k * 63.0 + 11.0) - 0.5) * 0.62 * smoothstep(0.0120, 0.0040, px) + (n1(k * 250.0 + 5.0) - 0.5) * 0.52 * smoothstep(0.0032, 0.0010, px) + (n1(k * 960.0) - 0.5) * 0.40 * smoothstep(0.0009, 0.0003, px);
+    a *= smoothstep(0.0, 0.010, abs(k - 0.640) - 0.026) * smoothstep(0.0, 0.005, abs(k - 0.262) - 0.007) * smoothstep(0.0, 0.004, abs(k - 0.866) - 0.006);
+    return clamp(a, 0.0, 1.0) * smoothstep(0.0, 0.020, k) * smoothstep(1.0, 0.985, k);
+  }
+`;
+const RING_IN = 1.26;
+const RING_OUT = 1.98;
+const STRATA = /* glsl */ `
+  ${HASH}
+  ${GROOVES}
+  vec3 surface() {
+    vec2 at = vUv + vec2(uTime * 0.0004, 0.0);
+    vec3 c = texture2D(tA, at).rgb;
+    float g = texture2D(tGrain, vUv * vec2(90.0, 45.0)).r, l = dot(c, vec3(0.3, 0.5, 0.2));
+    // the white belts stand higher than the dark ones, and near the edge of the day it shows
+    float l1 = dot(texture2D(tA, at + slide(Along * 0.0045)).rgb, vec3(0.3, 0.5, 0.2)), l2 = dot(texture2D(tA, at + slide(Along * 0.013)).rgb, vec3(0.3, 0.5, 0.2));
+    float relief = clamp(1.0 + (l - l1) * 1.9 + (l - l2) * 0.7, 0.35, 1.7);
+    c = mix(vec3(l), c, 1.22);
+    c = max(c, 0.0) * (0.92 + 0.16 * g);
+    // the platters' own shadow, lying across the clouds
+    float t = -N.y / (abs(S.y) < 1e-3 ? 1e-3 : S.y);
+    float r = length((N + S * t).xz), k = (r - ${RING_IN.toFixed(3)}) / ${(RING_OUT - RING_IN).toFixed(3)};
+    float shade = t > 0.0 && k > 0.0 && k < 1.0 ? iceAt(k, 0.006) : 0.0;
+    float day = pow(max(mu, 0.0), 0.85) * smoothstep(-0.02, 0.06, mu);
+    vec3 col = c * (sunlight(0.6) * day * mix(relief, 1.0, smoothstep(0.35, 1.0, mu) * 0.6) * (1.0 - shade * 0.86) * 0.80 + dome() * 0.55);
+    // light from the platters on the side that has no sun
+    col += c * vec3(0.10, 0.30, 0.34) * 0.10 * night() * smoothstep(0.0, 0.5, N.y * sign(S.y));
+    // Every layer keeps its own records, and after dark they can be seen going
+    // round: rows of them, each at the speed of its belt.
+    float dark = night() * uWake, px = fwidth(vUv.x) * 560.0;
+    if (dark > 0.0) {
+      float y = vUv.y * 150.0, id = floor(y), f = fract(y), turn = uTime * (h1(id + 5.0) - 0.5) * 0.030;
+      float cx = (vUv.x + turn) * floor(560.0 * max(0.15, cos((id + 0.5) / 150.0 * 3.14159 - 1.5708))), cell = floor(cx), q = fract(cx);
+      float full = step(0.62, h2(vec2(floor(cell / 7.0), id))) * step(0.72, h1(id * 1.7));
+      float rec = full * step(0.30, h2(vec2(cell, id))) * smoothstep(0.02, 0.18, q) * smoothstep(0.98, 0.80, q) * smoothstep(0.18, 0.34, f) * smoothstep(0.82, 0.66, f);
+      rec = mix(rec, full * 0.30, smoothstep(0.35, 1.0, px));
+      vec3 ink = h1(id + 31.0) > 0.68 ? vec3(1.0, 0.22, 0.75) : (h1(id + 31.0) > 0.30 ? vec3(0.12, 1.0, 0.76) : vec3(0.30, 0.72, 1.0));
+      col += ink * rec * (0.35 + 1.9 * step(0.86, h2(vec2(cell + floor(uTime * 0.7 + h1(cell) * 3.0), id)))) * dark * smoothstep(0.2, 0.5, cosLat);
+    }
+    return col;
+  }
+`;
+
+// 4 — tools: a planet that has been built, and somebody on shift
+const WORKS = /* glsl */ `
+  float lampsAt(vec2 at, float blur) { return -log(1.0 - min(texture2D(tA, at, blur).r, 0.985)); }
+  vec3 surface() {
+    vec4 g1 = texture2D(tGrain, vUv * vec2(46.0, 23.0));
+    float g2 = texture2D(tGrain, vUv * vec2(142.0, 71.0) + 0.37).g;
+    float roof = texture2D(tB, vUv).r;
+    float edge = clamp(1.0 + (roof - texture2D(tB, vUv + slide(Along * 0.0022)).r) * 4.2, 0.30, 1.9);
+    float street = lampsAt(vUv, 0.0), haze = lampsAt(vUv, 2.6), wide = lampsAt(vUv, 4.8);
+    vec3 metal = mix(vec3(0.016, 0.019, 0.034), vec3(0.400, 0.400, 0.470), smoothstep(0.30, 0.82, roof + (g1.r - 0.5) * 0.14 * soft));
+    // copper where the big machines are
+    metal = mix(metal, metal * vec3(1.55, 0.86, 0.62), smoothstep(0.52, 0.64, texture2D(tGrain, vUv * vec2(4.0, 2.0) + 0.57).r) * 0.8);
+    metal *= 0.82 + 0.36 * g2;
+    vec3 sun = sunlight(0.0) * smoothstep(-0.03, 0.05, mu);
+    vec3 col = metal * edge * (sun * max(mu, 0.0) + dome());
+    // roofs are not water, but they are not grass either
+    float nh = max(dot(N, normalize(S + V)), 0.0);
+    col += sun * (pow(nh, 18.0) * 0.20 + pow(nh, 240.0) * 0.60) * smoothstep(0.30, 0.80, roof) * edge * (0.4 + g1.g);
+    float dark = mix(0.10, 1.0, night()) * uWake;
+    // what is built in one of the big yards goes out to all the others: a ring of
+    // light that runs from the middle and wakes every street it crosses
+    vec3 yard[5];
+    yard[0] = vec3(-0.609, 0.792, -0.045); yard[1] = vec3(0.946, -0.311, 0.097); yard[2] = vec3(-0.734, -0.675, 0.072); yard[3] = vec3(0.378, -0.871, 0.313); yard[4] = vec3(0.088, 0.811, -0.578);
+    float wave = 0.0, heart = 0.0;
+    for (int i = 0; i < 5 * uOne; i++) {
+      float a = acos(clamp(dot(N, yard[i]), -1.0, 1.0)), t = fract(uTime * 0.085 + float(i) * 0.37);
+      float q = (a - t * 1.25) * 26.0;
+      wave += exp(-q * q) * (1.0 - t) * smoothstep(0.0, 0.08, t);
+      heart += exp(-a * a * 160.0);
+    }
+    // mostly white, some of it cyclamen, the odd one still sodium
+    float kind = texture2D(tGrain, vUv * vec2(5.0, 2.5) + 0.21).r;
+    vec3 tone = mix(vec3(1.00, 0.17, 0.62), vec3(1.00, 0.74, 0.50), smoothstep(0.34, 0.48, kind));
+    tone = mix(tone, vec3(0.42, 0.80, 1.00), smoothstep(0.56, 0.68, kind));
+    vec3 lamps = tone * (1.0 - exp(-street * 1.35)) * 1.65 + mix(tone, vec3(1.0, 0.95, 0.90), 0.8) * max(street - 0.95, 0.0) * 0.75 + tone * (haze * 0.20 + wide * 0.26);
+    lamps *= 0.62 + 0.55 * g2;
+    col += lamps * dark * (1.0 + wave * 2.8) + vec3(1.0, 0.35, 0.72) * (wave * 0.045 + heart * 0.16) * dark;
+    return col + vec3(0.0030, 0.0026, 0.0070);
+  }
+`;
+
+// sun: from which side the light comes there, yaw and pitch. They are light
+// years apart, whatever the page says, so each one has its own.
+const KINDS = [
+  { tag: 0x8b5cf6, sun: [52, 16], tilt: [0.10, 0.22], turn: 0.62, surface: SPEECH, air: { height: 0.0052, blue: [0.110, 0.070, 0.300], ozone: [0.004, 0.090, 0.004], dust: 0.024, power: 1.7, night: [0.0032, 0.0024, 0.0085] }, dome: [0.09, 0.09, 0.21], white: 1.45 },
+  { tag: 0x00e5ff, sun: [-116, 24], tilt: [0.18, -0.30], turn: 0.30, surface: GLASS, air: { height: 0.0056, blue: [0.040, 0.130, 0.320], ozone: [0.010, 0.060, 0.004], dust: 0.008, power: 0.80, night: [0.0014, 0.0050, 0.0066] }, dome: [0.05, 0.10, 0.18], white: 1.30 },
+  { tag: 0xff3ec9, sun: [-40, 16], tilt: [0.06, 0.16], turn: 0.05, surface: FORGE, air: { height: 0.0060, blue: [0.260, 0.050, 0.130], ozone: [0.000, 0.100, 0.050], dust: 0.022, power: 1.15, night: [0.0085, 0.0010, 0.0036] }, dome: [0.09, 0.03, 0.06], white: 1.60 },
+  { tag: 0x5eead4, sun: [-94, 36], tilt: [0.34, -0.30], turn: 0.55, surface: STRATA, air: { height: 0.0060, blue: [0.030, 0.165, 0.190], ozone: [0.060, 0.010, 0.004], dust: 0.008, power: 0.70, night: [0.0010, 0.0052, 0.0050] }, dome: [0.02, 0.08, 0.09], white: 1.22 },
+  { tag: 0xfbbf24, sun: [-42, 18], tilt: [0.12, 0.20], turn: 0.86, surface: WORKS, air: { height: 0.0048, blue: [0.085, 0.050, 0.170], ozone: [0.000, 0.040, 0.002], dust: 0.010, power: 1.05, night: [0.0050, 0.0020, 0.0060] }, dome: [0.07, 0.07, 0.13], white: 1.45 },
 ];
 
 const SOURCE = [
@@ -214,39 +250,33 @@ const SOURCE = [
   "type Id<T> = T extends { id: infer U } ? U : never;", "echo json_encode($payload);",
 ];
 
+// The way an editor would show it: what a word is, is what colour it has.
+const WORDS = /^(const|let|var|function|return|export|default|public|class|async|await|foreach|as|interface|type|enum|namespace|if|import|from|record|try|catch|new|void|string|int|number|boolean|never|infer|extends|echo|null)$/;
+function highlight(ctx, text, x, y) {
+  for (const m of text.matchAll(/("[^"]*"|'[^']*')|(\$?[A-Za-z_]\w*)|(\d+)|(\s+)|([^\sA-Za-z0-9_"'$]+|.)/g)) {
+    const s = m[0];
+    const next = text[m.index + s.length];
+    if (m[1]) ctx.fillStyle = "#6ff5d8";
+    else if (m[2]) ctx.fillStyle = WORDS.test(s) ? "#ff4fce" : next === "(" ? "#5fdcff" : s[0] === "$" ? "#ffb7e6" : /^[A-Z]/.test(s) ? "#b9a2ff" : "#f2f5ff";
+    else if (m[3]) ctx.fillStyle = "#ffd9a0";
+    else ctx.fillStyle = "#97a4e0";
+    if (!m[4]) ctx.fillText(s, x, y);
+    x += ctx.measureText(s).width;
+  }
+}
+
 export function createWorlds(stage) {
-  const { renderer, grain, wisps, clock, small } = stage;
+  const { small, clock } = stage;
   const group = new THREE.Group();
   const bins = [];
-
-  const mapSize = small ? 1024 : 2048;
-  const water = bake(renderer, /* glsl */ `
-    precision highp float; varying vec2 vUv; ${NOISE3}
-    void main() {
-      vec3 p = onSphere(vUv);
-      vec3 q = p * 1.9 + warp3(p * 2.2, vec3(31.0), vec3(37.0), vec3(43.0), 4) * 1.3;
-      vec3 c = p * vec3(2.2, 4.4, 2.2) + 9.0;
-      vec3 curl = warp3(c, vec3(1.7), vec3(7.2), vec3(11.9), 5) - 0.5;
-      gl_FragColor = vec4(fbm3(q, 8), fbm3(c * 1.2 + curl * 4.2, 8), fbm3(p * 9.0, 6), 1.0);
-    }`, mapSize, mapSize / 2, { wrapT: THREE.ClampToEdgeWrapping });
-  const crust = bake(renderer, /* glsl */ `
-    precision highp float; varying vec2 vUv; ${NOISE3}
-    void main() {
-      vec3 p = onSphere(vUv);
-      vec3 w = warp3(p * 2.6, vec3(3.0), vec3(13.0), vec3(23.0), 5) - 0.5;
-      float r = ridge3(p * 2.5 + w * 1.6, 7);
-      gl_FragColor = vec4(fbm3(p * 3.0 + w * 1.9, 9), r, fbm3(p * 1.6 + 50.0, 4), 1.0);
-    }`, mapSize, mapSize / 2, { wrapT: THREE.ClampToEdgeWrapping });
-  bins.push(water, crust);
 
   // thirty-two lines of the four languages the planet is named for
   const codeSign = sign(small ? 1024 : 2048, small ? 512 : 1024, (ctx, w, h) => {
     const lh = h / 32;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#fff";
     ctx.textBaseline = "middle";
-    ctx.font = `600 ${lh * 0.80}px ${MONO}`;
+    ctx.font = `600 ${lh * 0.76}px ${MONO}`;
     for (let i = 0; i < 32; i++) {
       let x = 0;
       let k = i;
@@ -263,7 +293,7 @@ export function createWorlds(stage) {
       ctx.scale(squeeze, 1);
       x = 0;
       parts.forEach(([s, m]) => {
-        ctx.fillText(s, x, (i + 0.52) * lh);
+        highlight(ctx, s, x, (i + 0.52) * lh);
         x += m;
       });
       ctx.restore();
@@ -272,72 +302,89 @@ export function createWorlds(stage) {
   codeSign.texture.wrapS = codeSign.texture.wrapT = THREE.RepeatWrapping;
   codeSign.texture.colorSpace = THREE.NoColorSpace;
 
-  const sphere = new THREE.SphereGeometry(R, small ? 80 : 128, small ? 40 : 64);
-  const sun = { value: new THREE.Vector3(0.6, 0.3, 0.5).normalize() };
-  const moonGeo = new THREE.SphereGeometry(0.62, 20, 12);
+  const sphere = new THREE.SphereGeometry(R, small ? 96 : 160, small ? 48 : 80);
+  const moonGeo = new THREE.SphereGeometry(0.5, 24, 16);
   const orbitGeo = new THREE.RingGeometry(0.9965, 1.0035, 180, 1);
 
-  const planets = TONES.map(([a, b, tag], i) => {
-    const g = new THREE.Group();
-    const seen = { value: 1 };
-    const uniforms = {
-      tMap: { value: i === 2 ? crust.texture : water.texture }, tWisps: { value: wisps }, tGrain: { value: grain }, tCode: { value: codeSign.texture },
-      uSun: sun, uTime: clock, uWake: { value: 1 }, uTone: { value: new THREE.Color(a) }, uTone2: { value: new THREE.Color(b) }, uSpin: { value: new THREE.Matrix3() }, uShow: seen, ...heaven,
-    };
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: HEAD + FOOT(i), uniforms });
-    const mesh = new THREE.Mesh(sphere, mat);
-    mesh.rotation.z = [0.24, -0.34, 0.16, -0.30, 0.20][i];
-    const airGain = [0.62, 1.15, 0.72, 0.62, 0.42][i];
-    const air = atmosphere(R, i === 1 ? 1.7 : 1.15, a, b, airGain, small ? 64 : 96);
-    g.add(mesh, air);
+  const planets = KINDS.map((kind, i) => {
+    const globe = createGlobe(stage, {
+      radius: R, air: kind.air, white: kind.white, dome: kind.dome, geometry: sphere,
+      surface: kind.surface.replace(/HOPS/g, small ? "3" : "6"),
+      uniforms: i === 0 ? { tCode: { value: codeSign.texture } } : {},
+    });
+    const g = globe.group;
+    globe.axis.rotation.set(kind.tilt[0], 0, kind.tilt[1]);
 
+    let ring = null;
     if (i === 3) {
-      // platters
-      const ringGeo = new THREE.RingGeometry(R * 1.28, R * 2.05, 200, 1);
-      const ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
+      const geo = new THREE.RingGeometry(R * RING_IN, R * RING_OUT, small ? 160 : 256, 1);
+      geo.rotateX(-Math.PI / 2);
+      ring = new THREE.Mesh(geo, new THREE.ShaderMaterial({
         side: THREE.DoubleSide, transparent: true, depthWrite: false,
-        uniforms: { uTime: clock, uSun: sun, uCentre: air.material.uniforms.uCentre, uShow: seen },
-        vertexShader: "varying vec2 vQ; varying vec3 vW; void main() { vQ = position.xy; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
+        uniforms: { uTime: clock, uSun: globe.u.uSun, uCentre: globe.u.uCentre, uR: globe.u.uR, uShow: globe.u.uShow, uDress: globe.u.uDress, uUp: { value: new THREE.Vector3(0, 1, 0) } },
+        vertexShader: "varying vec2 vQ; varying vec3 vW; void main() { vQ = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
         fragmentShader: /* glsl */ `
-          varying vec2 vQ; varying vec3 vW; uniform float uTime, uShow; uniform vec3 uSun, uCentre;
-          float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+          varying vec2 vQ; varying vec3 vW; uniform float uTime, uShow, uR, uDress; uniform vec3 uSun, uCentre, uUp;
+          ${HASH}
+          ${GROOVES}
           void main() {
-            float r = length(vQ), k = (r - ${(R * 1.28).toFixed(2)}) / ${(R * 0.77).toFixed(2)};
-            float a = atan(vQ.y, vQ.x) / 6.2831853 + 0.5;
-            float tr = k * 22.0, id = floor(tr), f = fract(tr);
-            float fw = fwidth(tr);
-            float band = mix(smoothstep(0.0, 0.10, f) * smoothstep(1.0, 0.90, f), 0.8, smoothstep(0.3, 0.9, fw));
-            float dens = 0.20 + 0.62 * h2(vec2(id, 3.0));
-            if (abs(id - 13.0) < 0.5 || abs(id - 6.0) < 0.5) dens *= 0.06;
-            float sp = (0.012 + 0.03 * h2(vec2(id, 9.0)));
-            float cx = (a + uTime * sp) * floor(120.0 + 90.0 * k);
-            float bit = step(0.62, h2(vec2(floor(cx), id))) * smoothstep(0.05, 0.2, fract(cx)) * smoothstep(0.95, 0.8, fract(cx));
-            float read = pow(fract(a * 2.0 - uTime * 0.06 + id * 0.013), 18.0);
-            float t = dot(uCentre - vW, uSun);
-            float lit = t > 0.0 ? smoothstep(${(R * 0.94).toFixed(2)}, ${(R * 1.05).toFixed(2)}, length(vW + uSun * t - uCentre)) : 1.0;
-            vec3 c = mix(vec3(0.10, 0.52, 0.55), vec3(0.62, 0.95, 0.92), h2(vec2(id, 1.0)));
-            c = mix(c, vec3(0.70, 0.28, 0.92), step(0.78, h2(vec2(id, 5.0))));
-            vec3 e = c * (0.10 + 0.95 * lit) * band + vec3(0.15, 1.0, 0.78) * bit * (0.20 + read * 7.0) * band;
-            gl_FragColor = vec4(e, dens * band * smoothstep(0.0, 0.03, k) * smoothstep(1.0, 0.96, k) * uShow);
+            float r = length(vQ) / ${R.toFixed(1)}, k = (r - ${RING_IN.toFixed(3)}) / ${(RING_OUT - RING_IN).toFixed(3)};
+            float px = length(vec2(dFdx(k), dFdy(k))), a = iceAt(k, px);
+            vec3 d = normalize(vW - cameraPosition);
+            // lit from this side, or shining through from the other
+            float up = dot(uSun, uUp), same = step(0.0, -dot(d, uUp) * up), mu = dot(d, uSun);
+            float face = mix(exp(-a * 2.0) * a * 2.4, 0.34 + 0.76 * a, same) * (0.55 + 0.45 * sqrt(abs(up)));
+            face *= 1.0 + pow(max(mu, 0.0), 6.0) * 1.8 + pow(max(-mu, 0.0), 24.0) * 0.8;
+            // the world stands between part of it and the light
+            float t = dot(uCentre - vW, uSun), miss = length(vW + uSun * t - uCentre) / uR;
+            float lit = t > 0.0 ? smoothstep(0.985, 1.025, miss) : 1.0;
+            vec3 c = mix(vec3(0.30, 0.62, 0.62), vec3(0.86, 0.98, 0.94), n1(k * 27.0 + 9.0));
+            c = mix(c, vec3(0.62, 0.36, 0.86), smoothstep(0.62, 0.86, n1(k * 9.0 + 21.0)) * 0.75);
+            vec3 e = c * face * lit * 1.25 + c * vec3(0.010, 0.030, 0.034);
+            // tracks, and what has been written on them
+            float tr = k * 34.0, id = floor(tr), f = fract(tr), an = atan(vQ.y, vQ.x) / 6.2831853 + 0.5;
+            float cx = (an + uTime * (0.002 + 0.006 * h1(id + 9.0))) * floor(260.0 + 220.0 * k), wide = fwidth(vQ.x) + fwidth(vQ.y);
+            float bit = step(0.70, h2(vec2(floor(cx), id))) * smoothstep(0.05, 0.22, fract(cx)) * smoothstep(0.95, 0.78, fract(cx)) * smoothstep(0.30, 0.42, f) * smoothstep(0.70, 0.58, f) * step(0.55, h1(id + 2.0));
+            float head = pow(fract(an - uTime * 0.045 + h1(id) * 0.02), 26.0);
+            e += mix(vec3(0.15, 1.0, 0.78), vec3(1.0, 0.25, 0.75), step(0.8, h1(id + 4.0))) * bit * (0.10 + head * 5.0) * smoothstep(0.35, 0.12, wide) * a;
+            gl_FragColor = vec4(e * uDress, clamp(a * 1.05, 0.0, 0.94) * uShow);
           }`,
       }));
-      ring.rotation.set(-1.32, 0.16, 0);
       ring.renderOrder = 58;
-      g.add(ring);
-      bins.push(ringGeo, ring.material);
+      globe.axis.add(ring);
+      bins.push(geo, ring.material);
     }
 
     // the path its technologies keep to
     const orbit = new THREE.Group();
-    orbit.rotation.set([0.30, -0.26, 0.22, 0.42, -0.24][i], 0, [0.20, -0.20, -0.30, 0.26, 0.24][i]);
-    const line = new THREE.Mesh(orbitGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(tag).multiplyScalar(0.5), transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    orbit.rotation.set([0.30, -0.26, 0.22, 0.34, -0.24][i], 0, [0.20, -0.20, -0.30, -0.30, 0.24][i]);
+    const line = new THREE.Mesh(orbitGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(kind.tag).multiplyScalar(0.5), transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     line.rotation.x = -Math.PI / 2;
     line.renderOrder = 59;
     orbit.add(line);
     g.add(orbit);
-    bins.push(mat, air.geometry, air.material, line.material);
+    bins.push(line.material);
     group.add(g);
-    return { g, mesh, air, airGain, orbit, line, uniforms, seen, moons: [], tag, radius: 1 };
+    const [yaw, lift] = kind.sun.map((a) => (a * Math.PI) / 180);
+    const day = new THREE.Vector3(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), -Math.cos(yaw) * Math.cos(lift));
+    return { g, globe, ring, orbit, line, day, moons: [], tag: kind.tag, turn: kind.turn, radius: 1 };
+  });
+
+  // a small thing somebody put there: lit by the sun, with a lamp round its middle
+  const buoy = (hex, day) => new THREE.ShaderMaterial({
+    uniforms: { uSun: { value: day }, uTone: { value: new THREE.Color(hex) } },
+    vertexShader: "varying vec3 vN, vV; varying float vY; void main() { vN = normalize(mat3(modelMatrix) * normal); vY = normal.y; vec4 w = modelMatrix * vec4(position, 1.0); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
+    fragmentShader: /* glsl */ `
+      varying vec3 vN, vV; varying float vY; uniform vec3 uSun, uTone;
+      void main() {
+        vec3 n = normalize(vN), v = normalize(vV);
+        float l = max(dot(n, uSun), 0.0), nv = max(dot(n, v), 0.0), y = abs(vY);
+        // dark metal, turned on a lathe; the lamp is in the groove round the middle
+        float groove = smoothstep(0.13, 0.09, y), lip = smoothstep(0.05, 0.0, abs(y - 0.17)) + smoothstep(0.03, 0.0, abs(y - 0.62)) * 0.6;
+        vec3 metal = mix(vec3(0.16, 0.17, 0.22), vec3(0.62, 0.64, 0.72), lip) * (0.10 + 1.5 * l) + vec3(1.0) * pow(max(dot(n, normalize(uSun + v)), 0.0), 60.0) * 1.6;
+        metal += uTone * (pow(1.0 - nv, 2.5) * 1.1 + exp(-y * 5.0) * 0.35);
+        gl_FragColor = vec4(mix(metal, uTone * 5.5 + 0.6, groove), 1.0);
+      }`,
   });
 
   const offCopy = onStageCopy((copy) => {
@@ -353,14 +400,16 @@ export function createWorlds(stage) {
       });
       const hex = `#${new THREE.Color(pl.tag).getHexString()}`;
       pl.moons = w.items.map((name, k) => {
+        let part = 1;
         const board = sign(512, 128, (ctx, cw, ch) => {
           ctx.font = `600 52px ${MONO}`;
           const tw = Math.min(cw - 96, ctx.measureText(name).width);
           const bw = tw + 76;
+          part = bw / cw;
           const x0 = (cw - bw) / 2;
           ctx.beginPath();
           ctx.roundRect(x0, 18, bw, ch - 36, 46);
-          ctx.fillStyle = "rgba(6,9,22,0.84)";
+          ctx.fillStyle = "rgba(6,9,22,0.97)"; // what is under it is brighter than any screen
           ctx.fill();
           ctx.lineWidth = 3;
           ctx.strokeStyle = hex;
@@ -371,24 +420,31 @@ export function createWorlds(stage) {
           ctx.fillText(name, cw / 2, ch / 2 + 3, cw - 96);
         });
         const pivot = new THREE.Group();
-        const ball = new THREE.Mesh(moonGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(pl.tag).multiplyScalar(2.6) }));
-        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: board.texture, transparent: true, depthWrite: false }));
+        const ball = new THREE.Mesh(moonGeo, buoy(pl.tag, pl.day));
+        // whether a name can be seen is decided by hand: a name cut in two by the
+        // edge of a planet is worse than none
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: board.texture, transparent: true, depthWrite: false, depthTest: false }));
         label.center.set(0.5, -0.12);
         label.renderOrder = 66;
         pivot.add(ball, label);
         pl.orbit.add(pivot);
         bins.push(ball.material);
-        return { pivot, ball, label, board, half: 0.035 + name.length * 0.0125, a: (k / w.items.length) * Math.PI * 2 };
+        return { pivot, ball, label, board, part, a: (k / w.items.length) * Math.PI * 2, x: 0, y: 0, w: 0, h: 0, far: 0, want: 0, on: 0 };
       });
     });
   });
 
-  const m4 = new THREE.Matrix4();
   const at3 = new THREE.Vector3();
+  const ray = new THREE.Vector3();
   const tone = new THREE.Color();
   const best = { at: new THREE.Vector3(), radius: 1, tint: [0, 0, 0], rim: [0, 0, 0] };
+  let textEdge = -2; // where the words on the page end, across the screen
+  let topEdge = 1; // and where the bar at the top of it ends
+  let before = 0;
+  let worn = [];
   return {
     group,
+    dressed: false,
     // the one that would be seen in the side of something polished
     nearest(from) {
       let near = 1e9;
@@ -409,6 +465,22 @@ export function createWorlds(stage) {
       best.rim = [c.r * 1.1, c.g * 1.1, c.b * 1.1];
       return best;
     },
+    async fetch(renderer, breathe, over) {
+      const [speech, glass, forge, strata, works] = planets.map((p) => p.globe);
+      const list = [
+        ["isles", false, [[speech, "tA"], [glass, "tA"]]],
+        ["weather", false, [[speech, "tCloud"], [glass, "tCloud"], [forge, "tCloud"]]],
+        ["heat", false, [[forge, "tA"]]],
+        ["crust", false, [[forge, "tB"]]],
+        ["strata", true, [[strata, "tA"]]],
+        ["town", false, [[works, "tA"]]],
+        ["roofs", false, [[works, "tB"]]],
+      ];
+      list.forEach(([, , who]) => who.forEach(([g]) => g.expect(1)));
+      worn = await dressWorlds(renderer, list, { small, breathe, over });
+      if (over()) worn.forEach((t) => t.dispose());
+      this.dressed = true;
+    },
     layout(route) {
       const tall = route.tall;
       planets.forEach((p, k) => {
@@ -416,12 +488,20 @@ export function createWorlds(stage) {
         p.g.position.set(x + (tall ? 0 : 23), y + (tall ? 17.5 : 0.5), worldStop(k) - WORLD_AHEAD);
         p.radius = tall ? 1.18 : 1.38;
         p.g.scale.setScalar(tall ? 0.47 : 0.84);
-        p.label = tall ? 1.7 : 1.02;
+        p.label = tall ? 1.42 : 1.02;
+        // On a phone it hangs overhead: lean its equator down to where the eye
+        // is, or all anybody sees is the pole.
+        p.globe.axis.rotation.x = KINDS[k].tilt[0] + (tall ? 0.52 : 0);
       });
+      topEdge = 1 - 144 / Math.max(stage.height, 1);
+      const w = stage.width;
+      const text = Math.min(w, 1400) * 0.88;
+      textEdge = tall ? -2 : (((w - text) / 2 + Math.min(520, text * 0.44)) / w) * 2 - 1;
     },
-    update(time, eye, sunDir, camera) {
+    update(time, eye, camera) {
       const z = eye.z;
-      sun.value.copy(sunDir);
+      const dt = Math.min(Math.max(time - before, 0), 0.1);
+      before = time;
       planets.forEach((p, k) => {
         const d = z - (worldStop(k) - WORLD_AHEAD);
         // First a star, then a disc, then a place: the next one is already in the
@@ -429,38 +509,62 @@ export function createWorlds(stage) {
         const k3 = ramp(d, 560, 430);
         p.g.visible = d > -60 && k3 > 0.001;
         if (!p.g.visible) return;
-        p.seen.value = k3;
-        p.air.material.uniforms.uGain.value = p.airGain * ramp(k3, 0.25, 1);
-        p.mesh.rotation.y = time * [0.020, 0.030, 0.022, 0.026, 0.024][k] + k;
-        p.uniforms.uWake.value = ramp(d, 330, 120);
-        m4.makeRotationFromEuler(p.mesh.rotation);
-        p.uniforms.uSpin.value.setFromMatrix4(m4);
-        p.g.getWorldPosition(p.air.material.uniforms.uCentre.value);
-        p.air.material.uniforms.uSun.value.copy(sunDir);
-        p.air.material.uniforms.uR.value = R * p.g.scale.x;
-        p.air.material.uniforms.uH.value = 1.15 * p.g.scale.x;
+        const size = p.g.scale.x;
+        // its best side is towards the reader, and it turns no further than that
+        p.globe.mesh.rotation.y = p.turn * Math.PI * 2 + 0.22 * Math.sin(time * 0.021 + k);
+        p.globe.u.uWake.value = ramp(d, 420, 190);
+        p.globe.update(time, p.day, k3, size);
+        if (p.ring) p.ring.material.uniforms.uUp.value.set(0, 1, 0).transformDirection(p.ring.matrixWorld);
         const show = ramp(d, 190, 110) * ramp(d, 8, 34);
         const rad = R * p.radius * (0.82 + 0.18 * ramp(d, 220, 90));
         p.line.scale.setScalar(rad);
         p.line.material.opacity = 0.5 * show;
         p.orbit.visible = show > 0.01;
+        if (!p.orbit.visible) return;
+        p.orbit.updateWorldMatrix(true, false);
+        const body = p.globe.u.uCentre.value;
         p.moons.forEach((m) => {
           const a = m.a + time * 0.055 + (1 - show) * 1.4;
           m.pivot.position.set(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+          at3.copy(m.pivot.position).applyMatrix4(p.orbit.matrixWorld);
           // near ones may be larger, but not as much larger as they are nearer
-          const far = m.pivot.getWorldPosition(at3).distanceTo(eye);
-          // a name that would be cut by the edge of the screen is no use
-          const edge = ramp(Math.abs(at3.project(camera).x) + m.half / camera.aspect, 1.02, 0.94);
-          m.label.material.opacity = show * edge;
-          const s = (p.label / p.g.scale.x) * Math.pow(far / 80, 0.62);
+          m.far = at3.distanceTo(eye);
+          // behind the planet?
+          ray.copy(at3).sub(eye).divideScalar(m.far);
+          const mid = at3.copy(body).sub(eye).dot(ray);
+          const miss = Math.sqrt(Math.max(at3.lengthSq() - mid * mid, 0)) / (R * size);
+          const hidden = m.far > mid ? 1 - ramp(miss, 0.99, 1.08) : 0;
+          const s = (p.label / size) * Math.pow(m.far / 80, 0.62);
           m.label.scale.set(11.6 * s, 2.9 * s, 1);
-          m.ball.scale.setScalar(Math.pow(far / 80, 0.5) / p.g.scale.x);
+          m.ball.scale.setScalar(Math.pow(m.far / 80, 0.5) / size);
+          // the plate on the screen: its middle, and half of each side
+          m.pivot.getWorldPosition(at3).project(camera);
+          const px = camera.projectionMatrix.elements;
+          m.w = (5.8 * s * size * m.part * px[0]) / m.far;
+          m.h = (1.05 * s * size * px[5]) / m.far;
+          m.x = at3.x;
+          m.y = at3.y + (1.8 * s * size * px[5]) / m.far;
+          // a name that would be cut by the edge of the screen is no use, and one
+          // that lies on the words of the page is worse
+          m.want = (1 - hidden) * ramp(Math.abs(m.x) + m.w, 1.02, 0.97) * ramp(m.x - m.w, textEdge, textEdge + 0.05) * ramp(m.y + m.h, topEdge, topEdge - 0.05);
+        });
+        // of two names in the same place the nearer one is read
+        p.moons.forEach((m) => {
+          for (const o of p.moons) {
+            if (o === m || o.far >= m.far || o.want < 0.3) continue;
+            const over = Math.min(ramp(Math.abs(o.x - m.x), (o.w + m.w) * 1.10, (o.w + m.w) * 0.92), ramp(Math.abs(o.y - m.y), (o.h + m.h) * 1.25, (o.h + m.h) * 1.0));
+            m.want *= 1 - over;
+          }
+          m.on += (m.want - m.on) * (dt ? 1 - Math.exp(-dt * 9) : 1);
+          m.label.material.opacity = show * m.on;
         });
       });
     },
     dispose() {
       offCopy();
       bins.forEach((b) => b.dispose());
+      worn.forEach((t) => t.dispose());
+      planets.forEach((p) => p.globe.dispose());
       codeSign.texture.dispose();
       sphere.dispose();
       moonGeo.dispose();

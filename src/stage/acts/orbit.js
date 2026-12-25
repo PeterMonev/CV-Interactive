@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { surface } from "../surfaces.js";
 import { bake } from "../bake.js";
-import { heaven, HEAVEN } from "../sky.js";
-import { NOISE3, atmosphere } from "../planet.js";
+import { createGlobe, dressWorlds } from "../globe.js";
+import { createIce } from "../ice.js";
 import { scatter, pebbles, sign, wrap, MONO, DISPLAY } from "../props.js";
 import { RING_START, PLATES, PLATE_STEP } from "../route.js";
 import { onStageCopy } from "../copy.js";
@@ -17,6 +17,7 @@ const READ = 19;
 const FAR = 1480; // how far ahead of the start the planet sits
 const IN = 1.22 * R;
 const OUT = 3.47 * R; // the edge lies just outside the station's far door
+const LEVEL = -7; // how far under the ship the ring lies
 
 // density and tone of the ring at a radius, shared by the ring itself and by
 // the shadow it throws on the planet
@@ -30,8 +31,42 @@ const RING_FN = /* glsl */ `
   }
 `;
 
+const GIANT = /* glsl */ `
+
+  ${RING_FN}
+  vec3 surface() {
+    vec2 at = vUv + vec2(uTime * 0.00022, 0.0);
+    vec3 c = texture2D(tA, at).rgb;
+    const vec3 GREY = vec3(0.35, 0.45, 0.20);
+    float g = texture2D(tGrain, vUv * vec2(120.0, 60.0)).r, l = dot(c, GREY);
+    // the pale belts stand higher than the dark ones, and where the sun is low
+    // they throw shadows
+    float l1 = dot(texture2D(tA, at + slide(Along * 0.0032)).rgb, GREY), l2 = dot(texture2D(tA, at + slide(Along * 0.0095)).rgb, GREY);
+    float relief = clamp(1.0 + (l - l1) * 2.1 + (l - l2) * 1.0, 0.30, 1.8);
+    c = max(mix(vec3(l), c, 1.42), 0.0) * vec3(1.06, 0.94, 1.04) * (0.93 + 0.14 * g);
+    // the ring's own shadow, lying across the clouds
+    float t = -N.y / (abs(S.y) < 1e-3 ? 1e-3 : S.y);
+    float r = length((N + S * t).xz), shade = t > 0.0 ? ringAt(r * ${R.toFixed(1)}).a : 0.0;
+    float day = pow(max(mu, 0.0), 0.80) * smoothstep(-0.03, 0.07, mu);
+    vec3 col = c * (sunlight(0.6) * day * mix(relief, 1.0, smoothstep(0.40, 1.0, mu) * 0.5) * (1.0 - shade * 0.80) + dome() * 0.5);
+    // the ring is as bright as a moon on the side that has no sun
+    col += c * vec3(0.55, 0.34, 0.95) * 0.050 * night();
+    // and there are storms there, with nobody to see them
+    float dark = night();
+    if (dark > 0.0) {
+      vec2 cell = vUv * vec2(34.0, 17.0), id = floor(cell);
+      float a = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453), beat = uTime * (0.23 + a * 0.35) + a * 40.0;
+      float on = step(0.80, fract(sin(dot(id + floor(beat) * 3.1, vec2(41.3, 289.1))) * 24634.6345)) * step(0.30, cosLat);
+      float f = fract(beat), flash = (exp(-f * 26.0) + 0.7 * exp(-abs(f - 0.16) * 60.0)) * on;
+      vec2 q = fract(cell) - 0.5;
+      col += vec3(0.62, 0.60, 1.0) * flash * exp(-dot(q, q) * 26.0) * (0.35 + l * 1.5) * dark * 1.5;
+    }
+    return col;
+  }
+`;
+
 export function createOrbit(stage, props) {
-  const { renderer, grain, wisps, clock, small } = stage;
+  const { renderer, grain, clock, small } = stage;
   const group = new THREE.Group();
 
   const bands = bake(
@@ -56,79 +91,16 @@ export function createOrbit(stage, props) {
     { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }
   );
 
-  const surfaceMap = bake(
-    renderer,
-    /* glsl */ `
-      precision highp float; varying vec2 vUv;
-      ${NOISE3}
-      void main() {
-        vec3 p = onSphere(vUv);
-        // shear the lookup along the latitudes, then stir it
-        float lat = p.y;
-        vec3 q = vec3(p.x * 1.5, lat * 7.0, p.z * 1.5);
-        vec3 w = warp3(q * 1.6, vec3(3.0), vec3(19.0), vec3(41.0), 5) - 0.5;
-        float turb = fbm3(vec3(p.x * 4.0, lat * 26.0, p.z * 4.0) + w * vec3(3.4, 5.4, 3.4), 7);
-        float band = 0.5 + 0.5 * sin(lat * 21.0 + w.y * 5.0 + (turb - 0.5) * 3.2);
-        // one great storm
-        vec3 c = normalize(vec3(-0.30, -0.20, 0.90));
-        float d = length((p - c) * vec3(1.0, 2.1, 1.0));
-        float an = atan((p.y - c.y) * 2.1, p.x - c.x);
-        float storm = exp(-d * d * 26.0);
-        float swirl = fbm3(vec3(cos(an + d * 26.0), sin(an + d * 26.0), d * 7.0) * 1.6 + 5.0, 6);
-        float v = mix(band * 0.62 + turb * 0.44, swirl * 1.05, storm);
-        gl_FragColor = vec4(v, turb, fbm3(q * 0.7 + 77.0, 4), storm);
-      }
-    `,
-    small ? 1024 : 2048,
-    small ? 512 : 1024,
-    { wrapT: THREE.ClampToEdgeWrapping }
-  );
-
   const sun = { value: new THREE.Vector3(0, 0, -1) };
   // how much of all this has come out of the sky
   const seen = { value: 1 };
-  const planet = new THREE.Mesh(
-    new THREE.SphereGeometry(R, small ? 96 : 160, small ? 64 : 100),
-    new THREE.ShaderMaterial({
-      uniforms: { tMap: { value: surfaceMap.texture }, tBands: { value: bands.texture }, tWisps: { value: wisps }, uSun: sun, uTime: clock, uCentre: { value: new THREE.Vector3() }, uShow: seen, ...heaven },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-        void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-        uniform sampler2D tMap, tWisps; uniform vec3 uSun, uCentre; uniform float uTime, uShow;
-        ${RING_FN}
-        ${HEAVEN}
-        void main() {
-          vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
-          float drift = uTime * 0.0006;
-          vec4 m = texture2D(tMap, vUv + vec2(drift, 0.0));
-          vec4 w = texture2D(tWisps, vUv * vec2(9.0, 14.0) + vec2(drift * 6.0, 0.0));
-          float t = m.r + (w.b - 0.5) * 0.16;
-          vec3 c = mix(vec3(0.030, 0.012, 0.11), vec3(0.17, 0.05, 0.42), smoothstep(0.10, 0.42, t));
-          c = mix(c, vec3(0.95, 0.10, 0.52), smoothstep(0.40, 0.70, t));
-          c = mix(c, vec3(1.0, 0.62, 0.86), smoothstep(0.68, 0.98, t));
-          c = mix(c, vec3(0.05, 0.42, 0.86), smoothstep(0.54, 0.78, m.b) * 0.65);
-          c = mix(c, vec3(1.0, 0.42, 0.72), m.a * 0.55);
-          float nl = dot(n, uSun);
-          float day = smoothstep(-0.10, 0.75, nl);
-          // the ring's own shadow, lying across the clouds
-          float along = (uCentre.y - vW.y) / uSun.y;
-          vec3 hit = vW + uSun * along;
-          float shade = along > 0.0 ? ringAt(length(hit - uCentre)).a : 0.0;
-          float fres = pow(1.0 - max(dot(n, v), 0.0), 2.6);
-          vec3 e = c * (day * 2.5 * (1.0 - shade * 0.82) + 0.012);
-          // ringlight on the night side
-          e += c * vec3(0.55, 0.35, 0.95) * 0.055 * smoothstep(0.35, -0.3, nl);
-          e += mix(vec3(0.10, 0.45, 1.0), vec3(1.0, 0.25, 0.65), smoothstep(-0.2, 0.5, nl)) * fres * smoothstep(-0.45, 0.6, nl) * 1.25;
-          gl_FragColor = vec4(arrive(e, vW - cameraPosition, uShow), 1.0);
-        }
-      `,
-    })
-  );
-  const AIR = 0.95;
-  const air = atmosphere(R, 9, 0x4aa8ff, 0xff3f9c, AIR, small ? 72 : 120);
+  const globe = createGlobe(stage, {
+    radius: R, geometry: new THREE.SphereGeometry(R, small ? 96 : 192, small ? 64 : 128),
+    air: { height: 0.0042, blue: [0.060, 0.085, 0.240], ozone: [0.004, 0.050, 0.002], dust: 0.012, power: 1.25, night: [0.0030, 0.0014, 0.0060] },
+    dome: [0.08, 0.05, 0.16], white: 1.75, surface: GIANT, uniforms: { tBands: { value: bands.texture } },
+  });
+  globe.expect(1);
+  let worn = [];
 
   const ringGeo = new THREE.RingGeometry(IN, OUT, small ? 160 : 288, 1);
   ringGeo.rotateX(-Math.PI / 2);
@@ -136,41 +108,39 @@ export function createOrbit(stage, props) {
     ringGeo,
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide, transparent: true, depthWrite: false,
-      uniforms: { tBands: { value: bands.texture }, tGrain: { value: grain }, uSun: sun, uCentre: { value: new THREE.Vector3() }, uShow: seen },
+      uniforms: { tBands: { value: bands.texture }, tGrain: { value: grain }, uSun: sun, uCentre: globe.u.uCentre, uShow: seen },
       vertexShader: "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
       fragmentShader: /* glsl */ `
         varying vec3 vW; uniform sampler2D tGrain; uniform vec3 uSun, uCentre; uniform float uShow;
         ${RING_FN}
+        float h1(float p) { return fract(sin(p * 91.345) * 47453.5453); }
+        float n1(float p) { float i = floor(p), f = fract(p); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
         void main() {
           vec3 d = vW - uCentre;
           float r = length(d.xz);
           vec4 b = ringAt(r);
           vec3 v = vW - cameraPosition;
           float dist = length(v); v /= dist;
-          // Ice, in grains that stay the same size on the screen however far
-          // away they are: two scales at a time, the coarser fading in as the
-          // finer goes under a pixel. Seen from anywhere it is sand, not fog.
-          float lod = log2(max(dist, 3.0) * 0.050);
-          float l0 = floor(lod), lf = lod - l0;
-          float size = 0.24 * exp2(-l0);
-          vec2 q = vW.xz * size, qx = dFdx(vW.xz) * size, qy = dFdy(vW.xz) * size;
-          vec4 g0 = textureGrad(tGrain, q, qx, qy), g1 = textureGrad(tGrain, q * 0.5, qx * 0.5, qy * 0.5);
-          float g = mix(g0.g, g1.g, lf);
-          float drift = texture2D(tGrain, vW.xz * 0.0045).r;
-          float near = smoothstep(520.0, 60.0, dist);
-          float speck = smoothstep(0.44, 0.66, g + (drift - 0.5) * 0.34);
-          float a = b.a * mix(1.0, speck * 1.15, near);
-          float glint = smoothstep(0.71, 0.80, g) * near;
+          // Grooves within the grooves, down to a hand's breadth, each kind only
+          // for as long as a pixel is finer than it is.
+          float px = length(vec2(dFdx(r), dFdy(r)));
+          float fine = (n1(r * 0.9) - 0.5) * 0.70 * smoothstep(0.80, 0.20, px) + (n1(r * 3.7 + 9.0) - 0.5) * 0.55 * smoothstep(0.20, 0.05, px) + (n1(r * 15.0 + 4.0) - 0.5) * 0.40 * smoothstep(0.050, 0.012, px);
+          float a = clamp(b.a * (1.0 + fine * 1.1), 0.0, 1.0);
+          // the pieces themselves are drawn near the ship; what is left for the
+          // sheet there is the dust between them
+          float near = smoothstep(210.0, 24.0, dist);
+          float dust = texture2D(tGrain, vW.xz * 0.021).r * 0.6 + texture2D(tGrain, vW.xz * 0.0063 + 0.4).r * 0.4;
+          a *= mix(1.0, 0.16 + 0.44 * smoothstep(0.30, 0.72, dust), near);
           float mu = dot(v, uSun);
           float fwd = pow(max(mu, 0.0), 9.0) * 3.4 + pow(max(mu, 0.0), 60.0) * 7.0;
           // the planet stands between part of the ring and the light
           float t = dot(uCentre - vW, uSun);
           float miss = length(vW + uSun * t - uCentre);
-          float lit = t > 0.0 ? smoothstep(${(R * 0.965).toFixed(1)}, ${(R * 1.03).toFixed(1)}, miss) : 1.0;
-          vec3 c = b.rgb * (0.62 + fwd) * lit * mix(1.0, 0.72 + g * 0.55, near) + b.rgb * vec3(0.10, 0.07, 0.22) * 0.5;
-          c += vec3(0.80, 0.90, 1.0) * glint * lit * 1.9;
+          float lit = t > 0.0 ? smoothstep(${(R * 0.985).toFixed(1)}, ${(R * 1.02).toFixed(1)}, miss) : 1.0;
+          vec3 ice = mix(b.rgb, vec3(0.88, 0.90, 1.0), 0.16 + 0.22 * n1(r * 0.21 + 3.0));
+          vec3 c = ice * (0.66 + fine * 0.35 + fwd) * lit + b.rgb * vec3(0.10, 0.05, 0.20) * 0.6;
           float edge = smoothstep(2.0, 22.0, dist);
-          gl_FragColor = vec4(c, a * edge * 0.90 * uShow);
+          gl_FragColor = vec4(c, a * edge * 0.92 * uShow);
         }
       `,
     })
@@ -178,13 +148,15 @@ export function createOrbit(stage, props) {
   ring.renderOrder = 57;
 
   const body = new THREE.Group();
-  body.add(planet, air);
-  body.position.set(-190, -7, RING_START - FAR);
-  planet.rotation.set(0.0, 1.9, 0.0);
+  body.add(globe.group);
+  body.position.set(-190, LEVEL, RING_START - FAR);
+  globe.mesh.rotation.y = 1.9;
   ring.position.copy(body.position);
   group.add(body, ring);
 
   // --- ice ---
+  const grains = createIce({ small, clock, grain, bands: bands.texture, inner: IN, outer: OUT, radius: R, level: LEVEL, sun, show: seen });
+  group.add(grains.group);
   const ice = surface(grain, {
     color: 0xb4aee6, roughness: 0.30, metalness: 0.1, wear: 0, grime: 0.55, scale: 0.34, bump: 0.9,
     fog: 0.0050, spin: true, time: clock, env: 1.6, show: seen,
@@ -273,6 +245,12 @@ export function createOrbit(stage, props) {
     group,
     plates,
     planet: { position: new THREE.Vector3(), radius: R },
+    dressed: false,
+    async fetch(renderer, breathe, over) {
+      worn = await dressWorlds(renderer, [["giant", true, [[globe, "tA"]]]], { small, breathe, over });
+      if (over()) worn.forEach((t) => t.dispose());
+      this.dressed = true;
+    },
     layout(route) {
       group.position.set(route.base[0], route.base[1], 0);
       const tall = route.tall;
@@ -285,14 +263,10 @@ export function createOrbit(stage, props) {
     update(time, dt, sunDir, camera, active, k) {
       sun.value.copy(sunDir);
       seen.value = k;
-      // its far side must not shine through a planet that is only half there
-      air.material.uniforms.uGain.value = AIR * ramp(k, 0.25, 1);
-      body.getWorldPosition(planet.material.uniforms.uCentre.value);
-      ring.material.uniforms.uCentre.value.copy(planet.material.uniforms.uCentre.value);
-      air.material.uniforms.uCentre.value.copy(planet.material.uniforms.uCentre.value);
-      air.material.uniforms.uSun.value.copy(sunDir);
-      this.planet.position.copy(planet.material.uniforms.uCentre.value);
+      globe.update(time, sunDir, k);
+      this.planet.position.copy(globe.u.uCentre.value);
       camera.getWorldPosition(eye).sub(group.position);
+      grains.update(eye, this.planet.position, camera, stage.px * 900);
       let now = -1;
       let best = 1e9;
       plates.forEach((g) => {
@@ -321,11 +295,10 @@ export function createOrbit(stage, props) {
     dispose() {
       offCopy();
       bands.dispose();
-      surfaceMap.dispose();
-      planet.geometry.dispose();
-      planet.material.dispose();
-      air.geometry.dispose();
-      air.material.dispose();
+      globe.mesh.geometry.dispose();
+      globe.dispose();
+      grains.dispose();
+      worn.forEach((t) => t.dispose());
       ringGeo.dispose();
       ring.material.dispose();
       chunks.userData.dispose();

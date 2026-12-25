@@ -1,5 +1,3 @@
-import * as THREE from "three";
-
 // Noise in three dimensions, sampled on the sphere itself, so there is no seam
 // and nothing pinches at the poles.
 export const NOISE3 = /* glsl */ `
@@ -36,64 +34,3 @@ export const NOISE3 = /* glsl */ `
     return vec3(-cos(a) * cos(b), sin(b), sin(a) * cos(b));
   }
 `;
-
-const VERT = /* glsl */ `
-  varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-  void main() {
-    vUv = uv;
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vW = w.xyz;
-    vN = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }
-`;
-
-// The shell of air. Brightness comes from how close the line of sight passes to
-// the ground, which is what makes the edge glow and the middle stay clear.
-const AIR_FRAG = /* glsl */ `
-  varying vec3 vW;
-  uniform vec3 uCentre, uSun, uDay, uDusk;
-  uniform float uR, uH, uGain, uForward;
-  void main() {
-    vec3 ray = normalize(vW - cameraPosition);
-    vec3 oc = uCentre - cameraPosition;
-    float along = dot(oc, ray);
-    vec3 close = cameraPosition + ray * along - uCentre;
-    float d = length(close);
-    float alt = max(d - uR, 0.0) / uH;
-    vec3 n = close / d;
-    float sun = dot(n, uSun);
-    float lit = smoothstep(-0.42, 0.55, sun);
-    float a = exp(-alt * 5.2) * 0.62 + exp(-alt * 1.7) * 0.34 + exp(-alt * 22.0) * 0.8;
-    a *= smoothstep(1.0, 0.55, alt / 3.2);
-    float mu = max(dot(ray, uSun), 0.0);
-    float fwd = pow(mu, 26.0) * 5.0 + pow(mu, 5.0) * 0.8;
-    vec3 c = mix(uDusk, uDay, smoothstep(-0.25, 0.40, sun));
-    vec3 e = c * a * (lit * 1.0 + 0.02) + mix(uDusk, vec3(1.0, 0.86, 0.95), 0.45) * a * fwd * uForward * smoothstep(-0.5, 0.1, sun);
-    gl_FragColor = vec4(e * uGain, 1.0);
-  }
-`;
-
-export function atmosphere(radius, height, day, dusk, gain, segments = 96) {
-  const m = new THREE.ShaderMaterial({
-    vertexShader: VERT,
-    fragmentShader: AIR_FRAG,
-    side: THREE.BackSide,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uCentre: { value: new THREE.Vector3() },
-      uSun: { value: new THREE.Vector3(0, 0, -1) },
-      uDay: { value: new THREE.Color(day) },
-      uDusk: { value: new THREE.Color(dusk) },
-      uR: { value: radius },
-      uH: { value: height },
-      uGain: { value: gain },
-      uForward: { value: 1 },
-    },
-  });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius + height * 3.4, segments, segments >> 1), m);
-  mesh.renderOrder = 55;
-  return mesh;
-}

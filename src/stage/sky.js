@@ -169,7 +169,8 @@ const DUST_VERT = /* glsl */ `
     c.xy += o / vec2(uAspect, 1.0) * c.w;
     gl_Position = c;
     float edge = 1.0 - smoothstep(0.55, 1.0, length(p / h));
-    vA = edge * smoothstep(0.4, 6.0, a.w) * uGain * (s / (s + len * 0.10));
+    // so near the lens that it would be a smudge on it: gone before that
+    vA = edge * smoothstep(0.4, 6.0, a.w) * (1.0 - smoothstep(0.0055, 0.0105, s)) * uGain * (s / (s + len * 0.10));
     vUvw = vec2(aCorner.x, aCorner.y);
   }
 `;

@@ -310,7 +310,14 @@ export function createStage(container, { onProgress, onReady, onLost, onBroken }
   });
   // the pages of the projects are only pictures: they can come while nobody moves
   opening.then(() => belt.rest(turn));
-  complete.then(() => !dead && stage.screens && stage.screens.fetch(renderer, () => turn(at("projects", 0.8)), () => dead)).catch(() => {});
+  complete
+    .then(async () => {
+      const over = () => dead;
+      if (!dead && stage.orbit) await stage.orbit.fetch(renderer, () => turn(at("education", 0.4)), over);
+      if (!dead && stage.worlds) await stage.worlds.fetch(renderer, () => turn(at("certificates", 0.4)), over);
+      if (!dead && stage.screens) await stage.screens.fetch(renderer, () => turn(at("projects", 0.8)), over);
+    })
+    .catch((err) => import.meta.env.DEV && console.error(err));
 
   // How long a frame takes here, asked while there is still nobody watching, so
   // that the first thing anybody sees is already the right size.

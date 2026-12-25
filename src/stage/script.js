@@ -421,7 +421,7 @@ export function createScript(stage) {
     if (stage.worlds) {
       const on = t > at("certificates", 0.1) && t < at("projects", 0.12);
       stage.worlds.group.visible = on;
-      if (on) stage.worlds.update(time, eye, sun, camera);
+      if (on) stage.worlds.update(time, eye, camera);
     }
     if (stage.screens) {
       const on = t > at("projects", 0.80) && t < at("contact", 0.1);
