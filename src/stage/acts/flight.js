@@ -171,6 +171,7 @@ export async function createFlight(stage, props, breath) {
   await words.done;
 
   const tint = new THREE.Color(1, 1, 1);
+  const top = new THREE.Vector3();
   return {
     group,
     tone: (i) => gates[i].mat.uniforms.uA.value,
@@ -201,7 +202,10 @@ export async function createFlight(stage, props, breath) {
           flash = near;
           tint.copy(u.uA.value);
         }
-        gate.plate.material.opacity = ramp(d, 200, 120) * ramp(d, 6, 26) * k;
+        // under the bar at the top of the page it would be half a word
+        top.set(0, 15, 0.4).add(gate.g.position).project(stage.camera);
+        const free = ramp((1 - top.y) * 0.5 * stage.height, 38, 66);
+        gate.plate.material.opacity = ramp(d, 200, 120) * ramp(d, 6, 26) * free * k;
       });
       return flash;
     },

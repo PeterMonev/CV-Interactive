@@ -130,9 +130,6 @@ const GRADE = /* glsl */ `
     // the long one is the front element, and it is always level
     f += vec3(0.62, 0.74, 1.0) * exp(-abs(d.y) * 460.0) * exp(-abs(d.x) * 4.6) * 0.62;
     f += vec3(0.26, 0.42, 1.0) * exp(-abs(d.y) * 70.0) * exp(-abs(d.x) * 3.4) * 0.09;
-    // a rainbow round it, broken where the blades are
-    vec3 ring = (vec3(r) - vec3(0.318, 0.305, 0.292)) * 62.0;
-    if (abs(r - 0.305) < 0.06) f += exp(-ring * ring) * vec3(1.0, 0.62, 1.0) * 0.022 * (0.55 + 0.45 * sin(atan(d.y, d.x) * 7.0 + 1.1));
     // and the same sun again, thrown back by every surface inside
     vec2 axis = (0.5 - uSun.xy) * asp, side = normalize(axis + 1e-5);
     if (abs(d.x * side.y - d.y * side.x) < 0.10) for (int i = 0; i < 6; i++) {

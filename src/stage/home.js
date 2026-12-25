@@ -152,12 +152,12 @@ export function createHomeWorld(renderer, grain, { small }) {
           vec3 near_ = vec3(0.0), glow = vec3(0.0);
           if (night > 0.0) {
             float street = lampsAt(at, 0.0), haze = lampsAt(at, 3.2), far_ = lampsAt(at, 5.2);
-            // sodium in the old towns, white in the new ones
+            // sodium in the old towns, ice in the new ones
             float kind = texture2D(tGrain, at * 5.3 + 0.21).r;
-            vec3 tone = mix(vec3(1.0, 0.50, 0.34), vec3(0.78, 0.88, 1.0), smoothstep(0.50, 0.66, kind));
+            vec3 tone = mix(vec3(1.0, 0.50, 0.34), vec3(0.13, 0.56, 0.88), smoothstep(0.50, 0.66, kind));
             tone = mix(tone, vec3(1.0, 0.26, 0.62), smoothstep(0.42, 0.28, kind) * 0.75);
-            // a street is a colour, the middle of a city is white, and neither is a hole
-            near_ = (tone * (1.0 - exp(-street * 1.5)) * 1.75 + mix(tone, vec3(1.0, 0.93, 0.86), 0.75) * max(street - 0.9, 0.0) * 0.62 + tone * haze * 0.14) * night;
+            // a street is a colour, the middle of a city is nearly white, and neither is a hole
+            near_ = (tone * (1.0 - exp(-street * 1.5)) * 1.75 + mix(tone, vec3(1.0, 0.93, 0.86), 0.45) * max(street - 0.9, 0.0) * 0.30 + tone * haze * 0.14) * night;
             glow = tone * (haze * 0.16 + far_ * 0.42) * night;
           }
           vec3 dark = mix(vec3(0.0020, 0.0030, 0.0110), vec3(0.0078, 0.0072, 0.0165) * (0.7 + hill), dry) * (1.0 - dusk * 0.8);

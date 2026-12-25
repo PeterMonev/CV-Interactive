@@ -132,10 +132,19 @@ export async function createScreens(stage, props, breath) {
       new THREE.PlaneGeometry(W * 2.1, H * 2.3),
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-        uniforms: { uTone: { value: tone }, uOn: { value: 0 } },
+        uniforms: { uTone: { value: tone }, uOn: { value: 0 }, uOut: { value: 0 } },
         vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: `varying vec2 vUv; uniform vec3 uTone; uniform float uOn;
-          void main() { vec2 p = (vUv - 0.5) * vec2(${(W * 2.1).toFixed(1)}, ${(H * 2.3).toFixed(1)}); vec2 d = max(abs(p) - vec2(${(W / 2).toFixed(1)}, ${(H / 2).toFixed(1)}), 0.0); gl_FragColor = vec4(uTone * exp(-length(d) * 0.75) * 0.20 * uOn, 1.0); }`,
+        // It opens from the middle, like the tiles in front of it: what is left when
+        // the ship gets there is light on the frame, not a coloured pane to fly through.
+        fragmentShader: `varying vec2 vUv; uniform vec3 uTone; uniform float uOn, uOut;
+          void main() {
+            vec2 p = (vUv - 0.5) * vec2(${(W * 2.1).toFixed(1)}, ${(H * 2.3).toFixed(1)});
+            vec2 q = abs(p) - vec2(${(W / 2).toFixed(1)}, ${(H / 2).toFixed(1)});
+            float mid = length(p / vec2(${W.toFixed(1)}, ${H.toFixed(1)}) * vec2(1.0, 0.62));
+            float open = smoothstep(0.0, 0.30, uOut * 1.9 - mid * 1.1);
+            float pane = mix(1.0, exp(min(max(q.x, q.y), 0.0) * 1.1), open);
+            gl_FragColor = vec4(uTone * exp(-length(max(q, 0.0)) * 0.75) * pane * 0.20 * uOn, 1.0);
+          }`,
       })
     );
     beam.position.z = -0.35;
@@ -242,6 +251,7 @@ export async function createScreens(stage, props, breath) {
         s.g.rotation.y = s.home[2] * aside;
         const there = ramp(d, 60, 34);
         s.beam.material.uniforms.uOn.value = there * (1 - u.uOut.value);
+        s.beam.material.uniforms.uOut.value = u.uOut.value;
         s.on.value = (0.25 + 0.75 * there) * (1 - u.uOut.value * 0.8);
         s.name.material.color.setScalar(1.15 * there * show);
         const k2 = 1 + (1 - ramp(d, 84, 44)) * 0.7 + u.uOut.value ** 2 * 1.3;
