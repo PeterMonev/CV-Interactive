@@ -1,8 +1,9 @@
 import * as THREE from "three";
 
 // Textures the page makes for itself on the graphics card, once, at start-up.
-// Nothing here is downloaded: a planet's surface and the grain on the hull cost
-// a few milliseconds instead of a few hundred kilobytes.
+// Nothing here is downloaded: the grain on the hull and the stone of an asteroid
+// cost a few milliseconds instead of a few hundred kilobytes. What would take
+// longer than that, a planet or a nebula, was drawn once by tools/bake.
 //
 // Drawing them is quick. Building the programs that draw them is not: on
 // Windows the shader compiler unrolls every loop it can count, and nine octaves

@@ -7,7 +7,7 @@ import * as THREE from "three";
 // where a panel ends, and lies under the same lacquer.
 //
 // The sheet it is all printed from is /models/marks.webp, a map of distances to
-// the nearest edge of a letter, made by tools/bake/marks.mjs.
+// the nearest edge of a letter, made by tools/bake/marks.js.
 const SHEET = 1024;
 const CELLS = {
   name: [0, 0, 1024, 140], full: [0, 140, 704, 104], logo: [704, 140, 320, 232], reg: [0, 244, 704, 128], pmv: [0, 372, 420, 160],
