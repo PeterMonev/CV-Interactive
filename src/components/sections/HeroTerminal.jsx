@@ -173,7 +173,7 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
           const bullets = job.bullets.map(en);
           const matched = bullets.filter((b) => b.toLowerCase().includes(term));
           if (matched.length || en(job.role).toLowerCase().includes(term)) {
-            hits.push(`  ${en(job.company)} (${en(job.period)}) — production work`);
+            hits.push(`  ${en(job.company)} (${en(job.period)}) — ${en(job.role)}`);
             matched.slice(0, 2).forEach((b) =>
               hits.push(`    ${b.length > 92 ? b.slice(0, 92) + "..." : b}`)
             );
@@ -213,10 +213,9 @@ export function HeroTerminal({ onHireMe, scrollTo }) {
         return;
       }
       if (word === "experience") {
-        printLines([
-          "Megaparts — Full-Stack Developer (2023–2024)",
-          "PHP/Laravel, JavaScript, MySQL, Git",
-        ]);
+        printLines(
+          [...EXPERIENCE].reverse().map((job) => `${en(job.period)} — ${en(job.role)}, ${en(job.company)}`)
+        );
         return;
       }
       if (word === "skills") {
